@@ -324,6 +324,13 @@ inspect = function () {
   if (S.me) D('items.list').then(r => { S.items = r.items; if (ep.segments[sel] === s) { _inspect(); paint(); } }).catch(() => {});
 };
 
+// refresh approved news whenever the anchor/rundown screen is opened, so the linked segment sees new approvals
+const _railStudio = document.querySelector('.rail [data-v=studio]');
+if (_railStudio) _railStudio.addEventListener('click', () => {
+  if (!S.me) return;
+  refresh().then(() => { try { draw(); } catch {} }).catch(() => {});
+});
+
 // ---------- templates ----------
 const tv = document.createElement('section'); tv.className = 'view'; tv.id = 'v-tpl'; sec_.parentNode.appendChild(tv);
 const rb = document.createElement('button'); rb.dataset.v = 'tpl'; rb.innerHTML = '<span class="i-tpl"></span>القالب';
