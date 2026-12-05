@@ -76,6 +76,7 @@ function loginHtml(why) {
 function render() {
   const paneOld = S.tab === 'old'; old.style.display = paneOld ? '' : 'none';
   if (!S.me) { root.innerHTML = tabsHtml() + (paneOld ? '' : loginHtml()); bindTabs(); renderTpl(); return; }
+  if (S.tab === 'acct' && can('users') && !S.usersLoaded) { S.usersLoaded = 1; loadUsers(); }
   let h = tabsHtml();
   if (S.tab === 'cards') h += cardsHtml(); else if (S.tab === 'items') h += itemsHtml(); else if (S.tab === 'pres') h += presHtml(); else if (S.tab === 'acct') h += acctHtml();
   root.innerHTML = h; bindTabs(); if (S.tab === 'pres') markShown(); renderTpl();
@@ -94,7 +95,7 @@ async function boot() {
   try { const r = await D('boot'); S.me = r.user; S.boot = r; S.perms = r.perms; await refresh(); S.tab = S.tab === 'old' ? 'old' : 'cards'; if (S.me.mustChange) { S.tab = 'acct'; toast('غيّر كلمة المرور المؤقتة من صفحة حسابي', false); } } catch { S.me = null; }
   render();
 }
-async function loadUsers() { try { S.users = (await D('users.list')).users; render(); } catch (e) { toast(e.message, true); } }
+async function loadUsers() { try { S.users = (await D('users.list')).users; S.usersLoaded = 1; render(); } catch (e) { toast(e.message, true); } }
 
 // ---------- cards ----------
 function cluster(cards) {
