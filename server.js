@@ -1,0 +1,200 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dir = path.dirname(fileURLToPath(import.meta.url));
+const PORT = process.env.PORT || 3000;
+const KEY = process.env.GEMINI_API_KEY || '';
+const MODEL = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+const ACCESS = process.env.ACCESS_CODE || ''; // optional simple password
+
+const FEEDS = [
+  { name: 'اليوم السابع', region: 'eg', url: 'https://www.youm7.com/rss/SectionRss?SectionID=65' },
+  { name: 'المصري اليوم', region: 'eg', url: 'https://www.almasryalyoum.com/rss/rssfeeds' },
+  { name: 'سكاي نيوز عربية', region: 'ar', url: 'https://www.skynewsarabia.com/web/rss' },
+  { name: 'الجزيرة نت', region: 'world', url: 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9' },
+  { name: 'بي بي سي عربي', region: 'world', url: 'https://feeds.bbci.co.uk/arabic/rss.xml' },
+  { name: 'سي إن إن بالعربية', region: 'world', url: 'https://arabic.cnn.com/rss' },
+  { name: 'BBC World', region: 'world', url: 'https://feeds.bbci.co.uk/news/world/rss.xml' },
+];
+
+const decode = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' ')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'")
+  .replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+async function readFeed(f) {
+  try {
+    const r = await fetch(f.url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+    const xml = await r.text();
+    const items = [...xml.matchAll(/<item[\s>][\s\S]*?<\/item>/g)].slice(0, 8).map(m => {
+      const g = t => { const x = m[0].match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)); return x ? decode(x[1]) : ''; };
+      return { source: f.name, region: f.region, title: g('title'), summary: g('description').slice(0, 300), date: g('pubDate'), link: g('link') };
+    }).filter(i => i.title);
+    return items;
+  } catch { return []; }
+}
+
+const MODELS = (process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []).concat(['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']);
+async function gemini(prompt, temperature = 0.8, json = false) {
+  if (!KEY) throw new Error('NO_KEY');
+  let lastErr = 'LLM error';
+  for (const model of MODELS) {
+    const generationConfig = { temperature };
+    if (json) generationConfig.responseMimeType = 'application/json';
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig }),
+      signal: AbortSignal.timeout(55000),
+    }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: e.message } }) }));
+    const j = await r.json();
+    if (r.ok) return j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
+    lastErr = (lastErr === 'LLM error' ? '' : lastErr + ' | ') + model + ': ' + String(j.error?.message || r.status).slice(0, 120);
+    if (r.status === 429 || r.status === 404 || r.status >= 500 || r.status === 0) continue;
+    break;
+  }
+  throw new Error(lastErr);
+}
+
+const TONES = {
+  warm: 'دافئ وإنساني، قريب من المستمع',
+  formal: 'رسمي رصين',
+  light: 'خفيف ومرح بلا إسفاف',
+};
+
+function segmentPrompt(b, what) {
+  const kind = b.kind === 'talk' ? 'برنامج حواري (توك شو إذاعي) بإيقاع حواري أطول ومساحة للنقاش' : 'فترة مفتوحة إذاعية بإيقاع سريع وفقرات قصيرة';
+  const base = `نوع الحلقة: ${kind}
+أنت كاتب مذيعين محترف في الإذاعة المصرية. اكتب بالعربية المبسطة بلهجة مسموعة قريبة من الإذاعة المصرية، جمل قصيرة تصلح للقراءة على الهواء، من غير رموز أو ترقيم زائد أو تنسيق ماركداون.
+الضيف: ${b.guest}
+وظيفة الضيف: ${b.job}
+هدف الحوار: ${b.goal}
+${b.show ? 'اسم البرنامج: ' + b.show + '\n' : ''}${b.notes ? 'ملاحظات المذيع: ' + b.notes + '\n' : ''}نبرة الحلقة: ${TONES[b.tone] || TONES.warm}
+${b.noNames ? 'ممنوع ذكر أسماء أشخاص أو أماكن أو أرقام في النص.\n' : ''}`;
+  if (what === 'goals') return base.replace(/هدف الحوار: .*\n/, '') + `اقترح ${b.count || 5} أهداف مختلفة ومحددة لهذا الحوار مع هذا الضيف، كل هدف في سطر مرقم وفي جملة واحدة واضحة. ${b.previous ? 'هذه أهداف سابقة لم تعجب المذيع، اقترح أهدافا مختلفة:\n' + b.previous + '\n' : ''}`;
+  if (what === 'links') return base + `اكتب ${b.linksCount || 4} فقرات ربط قصيرة (كل فقرة 25 إلى 45 كلمة) يقولها المذيع بين محاور الحوار وبعد الفواصل، بأسلوب كأنه على الهواء، متصلة بهدف الحوار. كل فقرة تحت عنوان صغير مثل: فقرة ربط 1.`;
+  if (what === 'music') return base + 'اقترح خطة موسيقى تصويرية للحلقة. لكل عنصر (التتر، المقدمة، كل محور، الفواصل، الخاتمة) اكتب سطرا بالشكل: العنصر | المزاج | الآلات | BPM | توقيت دخول وخروج الموسيقى | برومبت إنجليزي قصير يصلح لأدوات توليد الموسيقى. ثم سطر أخير بخمس كلمات بحث إنجليزية للمكتبات المجانية. الموسيقى خلفية هادئة لا تغطي على الصوت.';
+  if (what === 'bio') return base + 'اكتب نبذة تعريفية عن الضيف (60 إلى 90 كلمة) يقرأها المذيع على الهواء، بناء على اسمه ووظيفته فقط، من غير اختلاق إنجازات أو أرقام غير مذكورة.';
+  if (what === 'promo') return base + 'اكتب 3 برومو قصيرة (10 إلى 20 ثانية لكل واحدة) للحلقة تشد المستمع، كل واحدة في سطر منفصل ومرقمة.';
+  if (what === 'social') return base + 'اكتب منشور سوشيال ميديا للحلقة (فيسبوك وانستجرام) بالعامية المصرية الراقية، مع 4 إلى 6 هاشتاجات في النهاية.';
+  if (what === 'soundbites') return base + 'اقترح 6 جمل لافتة (ساوند بايت) يمكن استخراجها من هذا الحوار لتُستخدم في الإعلان عن الحلقة أو المقاطع القصيرة، كل جملة في سطر مرقم.';
+  if (what === 'runsheet') return base + `اكتب جدول سير الحلقة (رن شيت) لحلقة مدتها ${b.minutes || 30} دقيقة بالتوقيت: كل سطر بالشكل: 00:00 | العنصر | المدة بالدقائق | ملاحظة للمخرج. يشمل: افتتاحية وتتر، المقدمة، محاور الحوار، الفواصل، الخاتمة. اجعل مجموع المدد يساوي مدة الحلقة تقريبا.`;
+  if (what === 'intro') return base + 'اكتب مقدمة جذابة للضيف في حدود 100 إلى 140 كلمة، تنتهي بدخول الضيف.';
+  if (what === 'questions') return base + `اكتب ${b.count || 8} أسئلة حوار مرتبة من التعارف إلى عمق الموضوع إلى سؤال ختامي. ${b.previous ? 'هذه أسئلة سابقة لم تعجب المذيع، اكتب أسئلة مختلفة تماما في الصياغة والزاوية:\n' + b.previous + '\n' : ''}اكتب كل سؤال في سطر مرقم.`;
+  if (what === 'closing') return base + 'اكتب خاتمة قصيرة (50 إلى 80 كلمة) تشكر الضيف وتلخص الفكرة وتودع المستمعين.';
+}
+
+function newsPrompt(items, o) {
+  const list = items.map((i, n) => `${n + 1}) [${i.source}] ${i.title} - ${i.summary}`).join('\n');
+  return `أنت محرر نشرات في الإذاعة المصرية. اكتب نشرة أخبار إذاعية جاهزة للقراءة على الهواء بصياغة نشرة الأخبار في الإذاعة المصرية: فصحى مبسطة، جمل خبرية قصيرة، تبدأ بتحية وافتتاحية (مثل: هنا القاهرة، أهلا بكم في نشرة الأخبار)، ثم موجز العناوين، ثم التفاصيل مرتبة: أخبار محلية، ثم عربية، ثم دولية${o.sport ? '، ثم الرياضة إن وجدت' : ''}. استخدم عبارات مثل: وفي الشأن المحلي، وعلى الصعيد العربي، وعلى الصعيد الدولي، وفي سياق متصل. اختم بخاتمة النشرة المعتادة. 
+الطول المستهدف: حوالي ${o.minutes || 3} دقائق قراءة (${(o.minutes || 3) * 130} كلمة تقريبا). لا تختلق أي خبر أو رقم غير موجود في الأخبار أدناه، ولا تذكر نص هذه التعليمات، ولا تستخدم رموز تنسيق. اذكر المصدر حين يلزم (مثل: بحسب).
+${o.notes ? 'ملاحظات المحرر: ' + o.notes + '\n' : ''}
+الأخبار المجمعة الآن:
+${list}`;
+}
+
+const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(obj)); };
+const body = req => req.body && typeof req.body === 'object' ? Promise.resolve(req.body) : new Promise(r => { let d = ''; req.on('data', c => d += c); req.on('end', () => { try { r(JSON.parse(d || '{}')); } catch { r({}); } }); });
+
+const HITS = new Map(); let DAY = { d: '', n: 0 };
+function limited(req) {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'x').split(',')[0].trim();
+  const now = Date.now(); const day = new Date().toISOString().slice(0, 10);
+  if (DAY.d !== day) DAY = { d: day, n: 0 };
+  if (++DAY.n > 600) return 'تم الوصول للحد اليومي للاستخدام التجريبي، جرب بكرة';
+  const a = (HITS.get(ip) || []).filter(t => now - t < 3600000); a.push(now); HITS.set(ip, a);
+  if (HITS.size > 500) HITS.clear();
+  return a.length > 40 ? 'عدد الطلبات كتير في الساعة دي، استنى شوية' : '';
+}
+export default async function handler(req, res) {
+  try {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname.startsWith('/api/')) {
+      if (ACCESS && req.headers['x-access-code'] !== ACCESS) return send(res, 401, { error: 'كود الدخول غير صحيح' });
+      if (url.pathname === '/api/health') return send(res, 200, { ok: true, llm: !!KEY });
+      { const lim = limited(req); if (lim) return send(res, 429, { error: lim }); }
+      const b = await body(req);
+      if (url.pathname === '/api/segment') {
+        if (!b.guest) return send(res, 400, { error: 'اكتب اسم الضيف' });
+        if (b.part === 'goals') return send(res, 200, { goals: (await gemini(segmentPrompt({ ...b, goal: '' }, 'goals'))).trim() });
+        if (!b.goal) return send(res, 400, { error: 'اكتب هدف الحوار أو اضغط اقترح أهداف' });
+        if (b.part === 'rundown') {
+          const mins = b.minutes || 30;
+          const p = segmentPrompt({ ...b }, 'intro').split('اكتب مقدمة')[0] + `أنت منتج برامج إذاعية محترف. ابنِ رن شيت (rundown) كامل لحلقة مدتها ${mins} دقيقة بالضبط (${b.kind === 'talk' ? 'برنامج حواري' : 'فترة مفتوحة'}) وأعده JSON فقط بهذا الشكل: {"segments":[{"type":"","title":"","min":0,"script":"","cue":"","mp":""}],"bio":"","promo":"","social":"","soundbites":""}.
+type واحد من: title (تتر)، intro (مقدمة)، qa (محور حوار)، links (فقرة ربط)، break (فاصل)، news (موجز أخبار إن لزم)، closing (خاتمة). min رقم بالدقائق ومجموع كل min يساوي ${mins}. script هو النص الذي يقرؤه المذيع أو الأسئلة المرقمة لهذا المحور (إجمالي ${b.count || 8} سؤالا موزعة على المحاور ومبنية على هدف الحوار، وكل سؤال في سطر). ${b.kind === 'talk' ? 'لا تضف فقرات ربط.' : 'أضف فقرات ربط قصيرة بين المحاور.'} cue ملاحظة المخرج بالعربية عن الموسيقى أو المؤثر (مثال: دخول موسيقى هادئة تحت الصوت). mp وصف إنجليزي قصير للموسيقى المناسبة لتوليدها. bio نبذة عن الضيف 60 إلى 90 كلمة دون اختلاق معلومات. promo ثلاث برومو قصيرة مرقمة. social منشور سوشيال مع هاشتاجات. soundbites ست جمل لافتة مرقمة. لا ماركداون داخل النصوص.`;
+          const raw = await gemini(p, 0.8, true);
+          let o; try { o = JSON.parse(raw.replace(/^```json|```$/g, '').trim()); } catch { throw new Error('رد غير مفهوم من الذكاء الاصطناعي، حاول مرة أخرى'); }
+          if (!Array.isArray(o.segments) || !o.segments.length) throw new Error('لم يصل رن شيت، حاول مرة أخرى');
+          o.segments = o.segments.map(x => ({ type: String(x.type || 'qa'), title: String(x.title || ''), min: Number(x.min) || 1, script: Array.isArray(x.script) ? x.script.join('\n') : String(x.script || ''), cue: String(x.cue || ''), mp: String(x.mp || '') }));
+          for (const k of ['bio', 'promo', 'social', 'soundbites']) if (Array.isArray(o[k])) o[k] = o[k].join('\n');
+          return send(res, 200, o);
+        }
+        if (b.part === 'segscript') {
+          const sg = b.segment || {};
+          const p = segmentPrompt({ ...b }, 'intro').split('اكتب مقدمة')[0] + `اكتب نص هذا العنصر من الرن شيت: النوع: ${sg.type}، العنوان: ${sg.title}، المدة: ${sg.min} دقيقة. ${sg.type === 'qa' ? 'اكتب أسئلة الحوار لهذا المحور، كل سؤال في سطر مرقم، مبنية على هدف الحوار.' : 'اكتب النص الذي يقرؤه المذيع بصياغة مسموعة.'} ${sg.script ? 'النص الحالي لم يعجب المذيع، اكتب نسخة مختلفة:\n' + sg.script : ''}`;
+          return send(res, 200, { script: (await gemini(p, 0.9)).trim() });
+        }
+        if (b.part === 'package') {
+          const kindTxt = b.kind === 'talk' ? 'برنامج حواري' : 'فترة مفتوحة';
+          const p = segmentPrompt(b, 'intro').split('اكتب مقدمة')[0] + `اكتب حزمة تحضير كاملة للحلقة (${kindTxt}) وأعدها JSON فقط بالمفاتيح التالية، وكل قيمة نص عربي: intro (مقدمة 100 إلى 140 كلمة)، questions (${b.count || 8} أسئلة مرقمة كل سؤال في سطر، مبنية على هدف الحوار)، ${b.kind === 'talk' ? '' : 'links (4 فقرات ربط قصيرة 25 إلى 45 كلمة، كل واحدة بعنوان فقرة ربط ورقمها)، '}closing (خاتمة 50 إلى 80 كلمة)، bio (نبذة عن الضيف 60 إلى 90 كلمة دون اختلاق معلومات)، promo (3 برومو قصيرة مرقمة)، social (منشور سوشيال ميديا مع هاشتاجات)، soundbites (6 جمل لافتة مرقمة)، music (خطة موسيقى تصويرية: كل سطر: العنصر | المزاج | الآلات | BPM | توقيت الدخول والخروج | برومبت إنجليزي قصير لتوليد الموسيقى، وسطر أخير بخمس كلمات بحث إنجليزية للمكتبات المجانية)، runsheet (جدول سير الحلقة لمدة ${b.minutes || 30} دقيقة، كل سطر: 00:00 | العنصر | المدة بالدقائق | ملاحظة). لا تستخدم ماركداون.`;
+          const raw = await gemini(p, 0.8, true);
+          let o; try { o = JSON.parse(raw.replace(/^```json|```$/g, '').trim()); } catch { throw new Error('رد غير مفهوم من الذكاء الاصطناعي، حاول مرة أخرى'); }
+          const out2 = {}; for (const k of Object.keys(o)) out2[k] = Array.isArray(o[k]) ? o[k].join('\n') : String(o[k]);
+          return send(res, 200, out2);
+        }
+        const all3 = b.kind === 'talk' ? ['intro', 'questions', 'closing'] : ['intro', 'questions', 'links', 'closing'];
+        const what = ['intro', 'questions', 'links', 'closing', 'bio', 'promo', 'social', 'soundbites', 'runsheet', 'music'].includes(b.part) ? [b.part] : all3;
+        const out = {};
+        await Promise.all(what.map(async w => { out[w] = (await gemini(segmentPrompt(b, w))).trim(); }));
+        return send(res, 200, out);
+      }
+      if (url.pathname === '/api/ideas') {
+        const t = b.topic ? `المجال أو الموضوع: ${b.topic}\n` : '';
+        const p = b.previous ? `هذه اقتراحات سابقة لم تعجب المذيع، اقترح غيرها تماما:\n${b.previous}\n` : '';
+        const q = b.what === 'names'
+          ? `اقترح 10 أسماء وعناوين جذابة لبرنامج إذاعي${b.topic ? ' عن ' + b.topic : ''}، قصيرة وسهلة النطق ومناسبة للمستمع المصري، وبجانب كل اسم شعار قصير (سلوجان) في نفس السطر. سطر لكل اسم، مرقمة.`
+          : `اقترح 8 أفكار لبرامج حوارية إذاعية جديدة ومناسبة للمستمع المصري، لكل فكرة: عنوان، فكرة في جملتين، ونوع الضيوف المناسبين. سطر أو سطرين لكل فكرة، مرقمة.`;
+        return send(res, 200, { ideas: (await gemini(`أنت مستشار برامج في الإذاعة المصرية. اكتب بالعربية بلا تنسيق ماركداون.\n${t}${b.notes ? 'ملاحظات: ' + b.notes + '\n' : ''}${p}${q}`, 0.95)).trim() });
+      }
+      if (url.pathname === '/api/music') {
+        const a = b.answers || {};
+        const q = `أنت مشرف موسيقى تصويرية لبرامج الراديو والتلفزيون. المذيع جاوب على أسئلة تحديد الموسيقى المطلوبة:
+الغرض: ${a.purpose || ''}
+المزاج: ${a.mood || ''}
+الآلات: ${a.instruments || ''}
+الإيقاع: ${a.tempo || ''}
+المدة: ${a.length || ''}
+بصوت غناء؟ ${a.vocals || 'لا، موسيقى فقط'}
+تفاصيل إضافية: ${a.extra || ''}
+${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.question || '') + ' وإجابته: ' + (b.reply || '') + '\n' : ''}
+أعد JSON فقط بالمفاتيح: prompt (برومبت إنجليزي واحد واضح ومفصل يصلح للصقه في أي أداة توليد موسيقى، يذكر المزاج والآلات والإيقاع والبنية والمدة وأن الموسيقى بدون غناء ما لم يطلب غيره)، arabic (شرح بالعربية في سطرين لما سيسمعه)، question (سؤال متابعة واحد قصير بالعربية يساعد المذيع يحسن الوصف أكثر، أو نص فارغ لو الوصف مكتمل)، tips (نصيحتان بالعربية لاستخدام الموسيقى كخلفية دون تغطية صوت المذيع)، search (5 كلمات بحث إنجليزية للمكتبات المجانية).`;
+        const raw = await gemini(q, 0.7, true);
+        let o; try { o = JSON.parse(raw.replace(/^```json|```$/g, '').trim()); } catch { throw new Error('رد غير مفهوم، حاول مرة أخرى'); }
+        for (const k of Object.keys(o)) if (Array.isArray(o[k])) o[k] = o[k].join('\n');
+        return send(res, 200, o);
+      }
+      if (url.pathname === '/api/news') {
+        const sel = FEEDS.filter(f => !b.regions || b.regions.includes(f.region));
+        const all = (await Promise.all(sel.map(readFeed))).flat();
+        if (!all.length) return send(res, 502, { error: 'تعذر جلب الأخبار الآن' });
+        // balance sources: up to 6 per source, shuffle by recency order within source
+        const items = all.slice(0, 48);
+        const text = (await gemini(newsPrompt(items, b), 0.4)).trim();
+        return send(res, 200, { bulletin: 'مسودة للمراجعة التحريرية قبل الإذاعة\n\n' + text, sources: [...new Set(items.map(i => i.source))], count: items.length, items: items.map(i => ({ source: i.source, title: i.title, link: i.link, date: i.date })), fetchedAt: new Date().toISOString() });
+      }
+      return send(res, 404, { error: 'not found' });
+    }
+    const allowed = { '/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js' };
+    const file = allowed[url.pathname];
+    if (!file) { res.writeHead(404); return res.end('404'); }
+    const p = path.join(__dir, file);
+    const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+    res.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' });
+    fs.createReadStream(p).pipe(res);
+  } catch (e) {
+    send(res, 500, { error: e.message === 'NO_KEY' ? 'مفتاح الذكاء الاصطناعي غير مضاف بعد' : 'حصل خطأ: ' + e.message });
+  }
+}
+
+if (process.argv[1] && process.argv[1].endsWith('server.js')) http.createServer(handler).listen(PORT, () => console.log('radio desk on', PORT));
