@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>استوديو المذيع</title>
+<style>
+:root{--bg:#0f1420;--card:#171e2e;--line:#27314a;--gold:#e8b44c;--txt:#eef1f7;--mut:#9aa6c0;--ok:#4cc38a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic",sans-serif;line-height:1.7}
+header{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.dot{width:12px;height:12px;border-radius:50%;background:#e5484d;box-shadow:0 0 10px #e5484d;animation:p 1.6s infinite}
+@keyframes p{50%{opacity:.35}}
+h1{font-size:20px;margin:0}
+header small{color:var(--mut)}
+nav{display:flex;gap:8px;padding:12px 20px}
+nav button{flex:1;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--mut);font-size:16px;cursor:pointer}
+nav button.on{color:#111;background:var(--gold);border-color:var(--gold);font-weight:700}
+main{max-width:860px;margin:0 auto;padding:0 20px 60px}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+label{display:block;color:var(--mut);font-size:14px;margin:10px 0 4px}
+input,textarea,select{width:100%;padding:11px;border-radius:9px;border:1px solid var(--line);background:#0c111c;color:var(--txt);font:inherit}
+textarea{min-height:140px;resize:vertical;font-size:17px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:600px){.row{grid-template-columns:1fr}}
+.btn{padding:12px 20px;border-radius:10px;border:0;background:var(--gold);color:#111;font-weight:700;font-size:16px;cursor:pointer}
+.btn.sec{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+.btn:disabled{opacity:.5}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+h3{margin:0 0 6px;color:var(--gold);font-size:17px}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0;color:var(--txt)}
+.chk input{width:auto}
+#msg{position:fixed;bottom:16px;left:16px;right:16px;max-width:520px;margin:auto;background:#3a1c1f;border:1px solid #e5484d;color:#ffd7d9;padding:12px;border-radius:10px;display:none;z-index:9}
+.src{font-size:13px;color:var(--mut)}
+.src a{color:var(--mut)}
+</style>
+</head>
+<body>
+<header><span class="dot"></span><div><h1>استوديو المذيع</h1><small>مساعد الفترة المفتوحة وديسك الأخبار</small></div></header>
+<nav><button class="on" data-t="seg">الحلقة</button><button data-t="ideas">أفكار وأسماء</button><button data-t="news">ديسك الأخبار</button></nav>
+<main>
+<section id="seg" class="on">
+ <div class="card">
+  <div class="row">
+   <div><label>نوع الحلقة</label><select id="kind"><option value="open">فترة مفتوحة</option><option value="talk">برنامج حواري</option></select></div>
+   <div><label>عدد الأسئلة</label><select id="count"><option>5</option><option selected>8</option><option>10</option><option>12</option><option>15</option></select></div>
+  </div>
+  <div class="row">
+   <div><label>اسم الضيف</label><input id="guest"></div>
+   <div><label>وظيفة الضيف</label><input id="job"></div>
+  </div>
+  <label>الهدف من الحوار (لو مش عندك هدف اضغط اقترح أهداف)</label><textarea id="goal" style="min-height:60px;font-size:16px"></textarea>
+  <div class="bar"><button class="btn sec" id="sugg">اقترح أهداف</button></div>
+  <div id="goals" style="display:none;margin-top:8px"></div>
+  <div class="row">
+   <div><label>اسم البرنامج (اختياري)</label><input id="show"></div>
+   <div><label>نبرة الحلقة</label><select id="tone"><option value="warm">دافئة</option><option value="formal">رسمية</option><option value="light">خفيفة</option></select></div>
+  </div>
+  <label>ملاحظات (اختياري)</label><input id="notes">
+  <label class="chk"><input type="checkbox" id="noNames"> من غير أسماء أو أرقام في النص</label>
+  <div class="bar"><button class="btn" id="make">إنشاء</button></div>
+ </div>
+ <div id="out" style="display:none">
+  <div class="card"><h3>المقدمة</h3><textarea id="intro"></textarea>
+   <div class="bar"><button class="btn sec" data-re="intro">إعادة كتابة المقدمة</button><button class="btn sec" data-copy="intro">نسخ</button></div></div>
+  <div class="card"><h3>أسئلة الحوار</h3><textarea id="questions" style="min-height:260px"></textarea>
+   <div class="bar"><button class="btn sec" data-re="questions">إعادة كتابة الأسئلة</button><button class="btn sec" data-copy="questions">نسخ</button></div></div>
+  <div class="card" id="linkscard"><h3>فقرات الربط</h3><textarea id="links" style="min-height:220px"></textarea>
+   <div class="bar"><button class="btn sec" data-re="links">إعادة كتابة فقرات الربط</button><button class="btn sec" data-copy="links">نسخ</button></div></div>
+  <div class="card"><h3>الخاتمة</h3><textarea id="closing"></textarea>
+   <div class="bar"><button class="btn sec" data-re="closing">إعادة كتابة الخاتمة</button><button class="btn sec" data-copy="closing">نسخ</button></div></div>
+  <div class="bar"><button class="btn" id="copyall">نسخ الحلقة كاملة</button><button class="btn sec" onclick="window.print()">طباعة</button></div>
+ </div>
+</section>
+<section id="ideas">
+ <div class="card">
+  <label>المجال أو الموضوع (اختياري)</label><input id="topic" placeholder="مثال: ثقافة، تنمية بشرية، رياضة">
+  <label>ملاحظات (اختياري)</label><input id="inotes">
+  <div class="bar"><button class="btn" id="ideaBtn">اقترح أفكار برامج حوارية</button><button class="btn sec" id="nameBtn">اقترح أسماء وعناوين برامج</button></div>
+ </div>
+ <div class="card" id="ideaOut" style="display:none"><h3>الاقتراحات</h3><textarea id="ideasText" style="min-height:320px"></textarea>
+  <div class="bar"><button class="btn sec" id="ideaAgain">اقتراحات جديدة</button><button class="btn sec" data-copy="ideasText">نسخ</button></div></div>
+</section>
+<section id="news">
+ <div class="card">
+  <div class="row">
+   <div><label>مدة النشرة بالدقائق</label><select id="min"><option>2</option><option selected>3</option><option>5</option><option>8</option></select></div>
+   <div><label>المصادر</label><select id="regions"><option value="all">مصرية وعربية وعالمية</option><option value="eg">مصرية فقط</option><option value="world">عالمية فقط</option></select></div>
+  </div>
+  <label>ملاحظات للمحرر (اختياري)</label><input id="nnotes" placeholder="مثال: ركز على الاقتصاد">
+  <div class="bar"><button class="btn" id="mknews">نشرة</button></div>
+ </div>
+ <div id="nout" style="display:none">
+  <div class="card"><h3>نص النشرة</h3><textarea id="bulletin" style="min-height:360px"></textarea>
+   <div class="bar"><button class="btn sec" data-copy="bulletin">نسخ</button><button class="btn sec" onclick="window.print()">طباعة</button></div></div>
+  <div class="card"><h3>الأخبار التي بُنيت عليها النشرة</h3><div id="srcs" class="src"></div></div>
+ </div>
+</section>
+</main>
+<div id="msg"></div>
+<script src="app.js"></script>
+</body>
+                                                                                                                              </html>
