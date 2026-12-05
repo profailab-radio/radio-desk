@@ -302,21 +302,26 @@ async function addToRundown(list, bulletin) {
 const _inspect = inspect;
 inspect = function () {
   _inspect(); const s = ep.segments[sel]; if (!s || !s.ref) return; const P = $('insp');
-  const ids = s.ref.ids || []; let msg = '', upd = false;
-  if (!S.me) msg = 'مرتبط بخبر معتمد. سجّل الدخول في ديسك الأخبار لفحص التحديثات.';
-  else {
-    const parts = ids.map(r => { const it = S.items.find(x => x.id === r.id); return it && it.approved ? { it, r } : null; });
-    if (parts.some(p => !p)) msg = 'تعذر العثور على نسخة معتمدة لأحد الأخبار المرتبطة.';
-    else if (parts.some(p => p.it.approved.ver > p.r.ver)) { upd = true; msg = 'يوجد تحديث معتمد لهذا الخبر.'; }
-    else msg = 'مرتبط بالنسخة المعتمدة ' + parts.map(p => p.r.ver).join('، ') + (parts.some(p => p.it.status !== 'approved') ? ' · يوجد تحديث قيد المراجعة لم يُعتمد بعد.' : ' · محدّث.');
-  }
-  const d = document.createElement('div'); d.className = 'dk-ref'; d.innerHTML = '<span>' + esc(msg) + '</span>' + (upd ? '<button class="btn s">تحديث بالنسخة المعتمدة</button>' : '');
-  P.prepend(d); const b = d.querySelector('button'); if (b) b.onclick = async () => {
-    const its = ids.map(r => S.items.find(x => x.id === r.id)); const was = s.script;
-    if (ids.length === 1) { s.script = buildScript(its[0].approved); s.title = its[0].approved.title; } else { const hl = its.filter(i => i.headline); s.script = (hl.length ? 'موجز العناوين:\n' + hl.map(i => '- ' + i.approved.title).join('\n') + '\n\n' : '') + its.map(i => i.approved.title + '\n' + buildScript(i.approved)).join('\n\n'); }
-    s.ref.ids = its.map(i => ({ id: i.id, ver: i.approved.ver })); draw(); toast('وصل التحديث المعتمد إلى الرن شيت');
-    its.forEach(i => D('item.log', { id: i.id, act: 'وصل التحديث (نسخة ' + i.approved.ver + ') إلى شاشة الرن شيت' }).catch(() => {}));
+  const ids = s.ref.ids || [];
+  const paint = () => {
+    let msg = '', upd = false;
+    if (!S.me) msg = 'مرتبط بخبر معتمد. سجّل الدخول في ديسك الأخبار لفحص التحديثات.';
+    else {
+      const parts = ids.map(r => { const it = S.items.find(x => x.id === r.id); return it && it.approved ? { it, r } : null; });
+      if (parts.some(p => !p)) msg = 'تعذر العثور على نسخة معتمدة لأحد الأخبار المرتبطة.';
+      else if (parts.some(p => p.it.approved.ver > p.r.ver)) { upd = true; msg = 'يوجد تحديث معتمد لهذا الخبر.'; }
+      else msg = 'مرتبط بالنسخة المعتمدة ' + parts.map(p => p.r.ver).join('، ') + (parts.some(p => p.it.status !== 'approved') ? ' · يوجد تحديث قيد المراجعة لم يُعتمد بعد.' : ' · محدّث.');
+    }
+    const d = document.createElement('div'); d.className = 'dk-ref'; d.innerHTML = '<span>' + esc(msg) + '</span>' + (upd ? '<button class="btn s">تحديث بالنسخة المعتمدة</button>' : '');
+    P.prepend(d); const b = d.querySelector('button'); if (b) b.onclick = async () => {
+      const its = ids.map(r => S.items.find(x => x.id === r.id)); const was = s.script;
+      if (ids.length === 1) { s.script = buildScript(its[0].approved); s.title = its[0].approved.title; } else { const hl = its.filter(i => i.headline); s.script = (hl.length ? 'موجز العناوين:\n' + hl.map(i => '- ' + i.approved.title).join('\n') + '\n\n' : '') + its.map(i => i.approved.title + '\n' + buildScript(i.approved)).join('\n\n'); }
+      s.ref.ids = its.map(i => ({ id: i.id, ver: i.approved.ver })); draw(); toast('وصل التحديث المعتمد إلى الرن شيت');
+      its.forEach(i => D('item.log', { id: i.id, act: 'وصل التحديث (نسخة ' + i.approved.ver + ') إلى شاشة الرن شيت' }).catch(() => {}));
+    };
   };
+  paint();
+  if (S.me) D('items.list').then(r => { S.items = r.items; if (ep.segments[sel] === s) { _inspect(); paint(); } }).catch(() => {});
 };
 
 // ---------- templates ----------
