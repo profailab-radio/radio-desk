@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deskApi, errOut, sessionUser } from './deskapi.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -117,8 +118,17 @@ export default async function handler(req, res) {
     if (url.pathname.startsWith('/api/')) {
       if (ACCESS && req.headers['x-access-code'] !== ACCESS) return send(res, 401, { error: 'كود الدخول غير صحيح' });
       if (url.pathname === '/api/health') return send(res, 200, { ok: true, llm: !!KEY });
-      { const lim = limited(req); if (lim) return send(res, 429, { error: lim }); }
-      const b = await body(req);
+      if (url.pathname === '/api/desk') {
+        try { const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'x').split(',')[0].trim(); const r = await deskApi(req, await body(req), ip); return send(res, 200, r); }
+        catch (e) { const o = errOut(e); return send(res, o.code, o.body); }
+      }
+      const b0 = await body(req);
+      if (url.pathname === '/api/news' && (b0.mode === 'cards' || b0.mode === 'compose')) {
+        const su = await sessionUser(req).catch(() => null); if (!su) return send(res, 401, { error: 'سجّل الدخول أولا' });
+        const k = su.username, hr = Math.floor(Date.now() / 3600000); const m = (globalThis.__UH ||= new Map()); const kk = k + hr; m.set(kk, (m.get(kk) || 0) + 1); if (m.size > 300) m.clear();
+        if (m.get(kk) > 120) return send(res, 429, { error: 'عدد الطلبات كتير في الساعة دي' });
+      } else { const lim = limited(req); if (lim) return send(res, 429, { error: lim }); }
+      const b = b0;
       if (url.pathname === '/api/segment') {
         if (!b.guest) return send(res, 400, { error: 'اكتب اسم الضيف' });
         if (b.part === 'goals') return send(res, 200, { goals: (await gemini(segmentPrompt({ ...b, goal: '' }, 'goals'))).trim() });
@@ -203,6 +213,31 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         for (const k of Object.keys(o)) if (Array.isArray(o[k])) o[k] = o[k].join('\n');
         return send(res, 200, o);
       }
+      if (url.pathname === '/api/news' && b.mode === 'cards') {
+        const names = Array.isArray(b.sources) ? b.sources : null;
+        const sel = FEEDS.filter(f => !names || names.includes(f.name));
+        const all = (await Promise.all(sel.map(readFeed))).flat();
+        if (!all.length) return send(res, 502, { error: 'تعذر جلب الأخبار الآن. يمكنك إدخال مصدر يدويا' });
+        const cards = all.map(i => { const t = Date.parse(i.date); return { source: i.source, region: i.region, title: i.title, summary: i.summary, link: /^https?:\/\//i.test(i.link) ? i.link : '', iso: isNaN(t) ? '' : new Date(t).toISOString() }; });
+        return send(res, 200, { cards, fetchedAt: new Date().toISOString(), failed: sel.length - new Set(all.map(i => i.source)).size });
+      }
+      if (url.pathname === '/api/news' && b.mode === 'compose') {
+        const cs = (Array.isArray(b.cards) ? b.cards : []).slice(0, 15).map((c, n) => ({ n: n + 1, ref: c.ref, source: String(c.source || '').slice(0, 80), title: String(c.title || '').slice(0, 300), summary: String(c.summary || '').slice(0, 500) }));
+        if (!cs.length) return send(res, 400, { error: 'اختر خبرا واحدا على الأقل' });
+        const lang = b.lang === 'egy' ? 'مصرية مبسطة' : b.lang === 'simple' ? 'فصحى مبسطة' : 'فصحى إذاعية رصينة';
+        const rules = String(b.rules || '').slice(0, 600);
+        const chunks = []; for (let i = 0; i < cs.length; i += 4) chunks.push(cs.slice(i, i + 4));
+        const norm = t => String(t).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+        const nums = t => (norm(t).match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(',', '.'));
+        const outs = await Promise.all(chunks.map(async ch => {
+          const p = `أنت محرر نشرات في الإذاعة المصرية. لكل خبر من الأخبار التالية اكتب سطرا إذاعيا واحدا جاهزا للقراءة (من 25 إلى 55 كلمة) بلغة ${lang}، معتمدا فقط على العنوان والملخص المعطيين. ممنوع إضافة أي رقم أو اسم أو تاريخ أو تصريح أو معلومة غير موجودة فيهما. لا تكتب جملة إسناد للمصدر فالمحرر يضيفها. إن كانت المعلومات قليلة فاكتب جملة أقصر. ${rules ? 'قواعد المحطة في كتابة الأسماء والأرقام: ' + rules + '.' : ''}\nأعد JSON فقط على الشكل: [{"n":رقم الخبر,"text":"السطر"}]\n\n` + ch.map(c => `الخبر ${c.n}) [${c.source}] ${c.title} - ${c.summary}`).join('\n');
+          let arr = []; try { arr = JSON.parse((await gemini(p, 0.3, true)).replace(/^```json|```$/g, '').trim()); } catch { arr = []; }
+          return Array.isArray(arr) ? arr : [];
+        }));
+        const got = new Map(outs.flat().map(o => [+o.n, String(o.text || '')]));
+        const lines = cs.map(c => { const text = got.get(c.n) || ''; const src = nums(c.title + ' ' + c.summary); const extra = nums(text).filter(x => !src.includes(x)); return { ref: c.ref, text, warn: !text ? ['تعذرت الصياغة الآلية لهذا الخبر'] : extra.length ? ['رقم غير موجود في المصدر: ' + extra.join('، ')] : [] }; });
+        return send(res, 200, { lines });
+      }
       if (url.pathname === '/api/news') {
         const sel = FEEDS.filter(f => !b.regions || b.regions.includes(f.region));
         const all = (await Promise.all(sel.map(readFeed))).flat();
@@ -214,7 +249,7 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
       }
       return send(res, 404, { error: 'not found' });
     }
-    const allowed = { '/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js' };
+    const allowed = { '/': 'index.html', '/index.html': 'index.html', '/app.js': 'app.js', '/desk.js': 'desk.js' };
     const file = allowed[url.pathname];
     if (!file) { res.writeHead(404); return res.end('404'); }
     const p = path.join(__dir, file);
