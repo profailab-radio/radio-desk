@@ -123,10 +123,10 @@ input[type=range]{padding:0;height:26px;accent-color:var(--amber)}
 .themes button.on{border-color:var(--amber);box-shadow:0 0 0 2px var(--g0),0 0 0 4px var(--amber)}
 .frame{display:inline-block;padding:7px;border-radius:26px;background:linear-gradient(135deg,var(--amber),transparent 45%,var(--amber)),var(--g3);box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .frame i{display:block;padding:5px;border-radius:20px;background:var(--g1)}
-.frame img{display:block;width:180px;height:180px;border-radius:15px;object-fit:cover}
-.frame.sm img{width:54px;height:54px;border-radius:9px}.frame.sm{padding:3px;border-radius:14px}.frame.sm i{padding:2px;border-radius:11px}
+.frame img{display:block;width:270px;height:270px;max-width:68vw;max-height:68vw;border-radius:15px;object-fit:cover}
+.frame.sm img{width:64px;height:64px;max-width:none;max-height:none;border-radius:9px}.frame.sm{padding:3px;border-radius:14px}.frame.sm i{padding:2px;border-radius:11px}
 .credit{display:flex;gap:12px;align-items:center;margin-top:26px;color:var(--mu);font-size:14px}.credit b{color:var(--tx);display:block;font-size:15px}
-.about{max-width:560px;margin:30px auto;text-align:center}.about h2{font-family:var(--disp);font-size:30px;margin:18px 0 4px}
+.about .role{font-size:17px;line-height:2;margin:10px 0 16px;color:var(--tx)}.about{max-width:620px;margin:30px auto;text-align:center}.about h2{font-family:var(--disp);font-size:30px;margin:18px 0 4px}
 .rail .av{padding:4px 0}
 </style>
 </head>
@@ -228,7 +228,7 @@ input[type=range]{padding:0;height:26px;accent-color:var(--amber)}
    <div id="aout" style="display:none;margin-top:14px"><div class="panel"><label class="l">الملخص</label><div id="asum" style="white-space:pre-wrap;line-height:1.9"></div><div id="atop" class="sub" style="margin-top:8px"></div></div>
    <div class="panel" style="margin-top:12px"><label class="l">أهم الأخبار في المقطع</label><div id="anews"></div></div>
    <div class="panel" style="margin-top:12px"><label class="l">النص الكامل</label><textarea id="atext" style="min-height:280px"></textarea><div class="row" style="margin-top:8px"><button class="btn g s" data-copy="atext">نسخ النص</button></div></div></div></section>
-  <section class="view" id="v-about"><div class="about"><span class="frame"><i><img alt="د. محمد مصطفى" class="ph"></i></span><h2>برمجة وإعداد د. محمد مصطفى</h2><p class="sub">غرفة التحكم: منصة تحضير الحلقات وديسك الأخبار للمذيعين والمحاورين.</p></div></section>
+  <section class="view" id="v-about"><div class="about"><span class="frame"><i><img alt="د. محمد مصطفى" class="ph"></i></span><h2>برمجة وإعداد د. محمد مصطفى</h2><p class="role">مقدم برامج بالإذاعة المصرية، الهيئة الوطنية للإعلام<br>ومدرب واستشاري تدريب وتطوير المنتجات الرقمية وأدوات الذكاء الاصطناعي بعدد من المؤسسات المصرية والعربية</p><p class="sub">غرفة التحكم: منصة تحضير الحلقات وديسك الأخبار للمذيعين والمحاورين.</p></div></section>
   <!-- ARCH -->
   <section class="view" id="v-arch"><div class="panel"><h2 class="h">الأرشيف</h2><p class="sub">محفوظ على هذا المتصفح.</p><div id="archlist"></div></div></section>
  </main>
