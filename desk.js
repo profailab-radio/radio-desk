@@ -1,0 +1,383 @@
+/* مكتب التحرير: بطاقات الأخبار، المراجعة والاعتماد، شاشة المذيع، القوالب، الإدارة */
+(() => {
+const S = { me: null, boot: null, items: [], cards: [], clusters: [], sel: new Set(), tab: 'cards', lang: 'fusha', target: 5, f: { q: '', region: 'all', period: '0' }, open: {}, users: [], fetched: '', manual: false, busyMsg: '' };
+const css = document.createElement('style'); css.textContent = `
+.dk-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.dk-tabs button{all:unset;cursor:pointer;padding:9px 14px;border-radius:9px;background:var(--g1);border:1px solid var(--ln);color:var(--mu);font-weight:600;font-size:14px}
+.dk-tabs button.on{background:var(--g3);color:var(--amber);border-color:var(--amber)}
+.dk-tabs .sp{flex:1}.dk-who{font-size:13px;color:var(--mu)}
+.dk-b{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--amber);color:#1a1200;font-size:12px;font-weight:700;margin-inline-start:6px;text-align:center}
+.dk-card{background:var(--g1);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-top:10px}
+.dk-card.sel{border-color:var(--amber);box-shadow:0 0 0 2px rgba(255,176,32,.15)}
+.dk-card h4{margin:0 0 6px;font-size:16px;line-height:1.7}
+.dk-meta{font-size:12.5px;color:var(--mu);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dk-src{display:flex;flex-direction:column;gap:3px;margin:8px 0;font-size:13px}
+.dk-src a{color:var(--amber)}
+.dk-tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600;background:var(--g3);color:var(--tx);border:1px solid var(--ln)}
+.dk-tag.ok{background:rgba(61,220,132,.15);color:var(--led);border-color:var(--led)}
+.dk-tag.warn{background:rgba(255,176,32,.15);color:var(--amber);border-color:var(--amber)}
+.dk-tag.bad{background:rgba(255,92,92,.15);color:var(--red);border-color:var(--red)}
+.dk-warn{background:rgba(255,176,32,.12);border:1px solid var(--amber);border-radius:8px;padding:7px 10px;font-size:13px;margin:6px 0}
+.dk-bar{position:sticky;bottom:0;background:var(--g1);border:1px solid var(--amber);border-radius:12px;padding:10px 14px;margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5}
+.dk-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:10px}
+.dk-cm{font-size:13px;border-inline-start:3px solid var(--amber);padding:4px 10px;margin:6px 0;background:var(--g0)}
+.dk-log{font-size:12.5px;color:var(--mu);line-height:1.9;max-height:180px;overflow:auto;margin-top:6px}
+.dk-pres{background:var(--g0);border:1px solid var(--ln);border-radius:12px;padding:18px;margin-top:12px}
+.dk-pres .tx{font-size:22px;line-height:2.1;margin:8px 0;white-space:pre-wrap}
+.dk-pres .at{color:var(--amber);font-size:16px}
+table.dk-t{width:100%;border-collapse:collapse;font-size:14px}.dk-t th,.dk-t td{border-bottom:1px solid var(--ln);padding:8px 6px;text-align:start}.dk-t td.c,.dk-t th.c{text-align:center}
+.dk-note{font-size:13px;color:var(--mu);margin:6px 0}
+.dk-login{max-width:420px;margin:30px auto}
+.dk-ref{background:rgba(255,176,32,.12);border:1px solid var(--amber);border-radius:8px;padding:8px 10px;font-size:13px;margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:700px){.dk-pres .tx{font-size:19px}.dk-t{font-size:13px}}
+`; document.head.appendChild(css);
+
+const AR = s => String(s || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[إأآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).toLowerCase();
+const STOP = new Set('في من على الى الي عن مع بعد قبل بين هذا هذه ذلك التي الذي كان كما ان ايضا لا ما قد حتى او ثم هو هي هم بعض عند خلال امام ضد قال قالت اعلن'.split(' '));
+const toks = t => new Set(AR(t).split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2 && !STOP.has(w)));
+const numsOf = t => new Set((AR(t).match(/\d+(?:[.,]\d+)?/g) || []).map(x => x.replace(',', '.')));
+const cairo = iso => { const t = Date.parse(iso); return isNaN(t) ? 'غير متاح من المصدر' : new Date(t).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + ' (القاهرة)'; };
+const cairoMs = ms => new Date(ms).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const words = t => (String(t || '').trim().match(/\S+/g) || []).length;
+const secs = (t, attr) => Math.round((words(t) + words(attr)) / 2.2);
+const fsec = s => s < 60 ? s + ' ث' : Math.floor(s / 60) + ' د ' + (s % 60 ? (s % 60) + ' ث' : '');
+const can = a => !!(S.me && S.me.can.includes(a));
+const KIND = { press: 'تغطية صحفية', official: 'بيان رسمي', statement: 'تصريح' };
+const VER = { unverified: 'غير متحقق', verified: 'متحقق', conflict: 'متعارض' };
+const ST = { draft: 'مسودة', review: 'قيد المراجعة', approved: 'معتمد للهواء' };
+const sugAttr = (kind, srcs) => { const n = [...new Set(srcs.map(s => s.source))].join(' و'); return kind === 'official' ? 'في بيان رسمي نقلته ' + n : kind === 'statement' ? 'وفي تصريح نقلته ' + n : 'بحسب ' + n; };
+const tk = () => { try { return localStorage.getItem('dtok') || ''; } catch { return ''; } };
+
+async function post(path, data) {
+  const r = await fetch('/api/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-session': tk() }, body: JSON.stringify(data) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (r.status === 401 && S.me) { S.me = null; try { localStorage.removeItem('dtok'); } catch {} render(); }
+  if (!r.ok) { const e = new Error(j.error || 'حصل خطأ، حاول تاني'); e.status = r.status; e.data = j; throw e; }
+  return j;
+}
+const D = (op, data) => post('desk', { op, ...data });
+const guard = async fn => { try { return await fn(); } catch (e) { toast(e.message, true); } };
+
+// ---------- shell ----------
+const sec_ = $('v-news'); const old = document.createElement('div'); old.id = 'oldnews'; old.style.display = 'none';
+while (sec_.firstChild) old.appendChild(sec_.firstChild);
+const root = document.createElement('div'); root.id = 'dk'; sec_.append(root, old);
+
+function tabsHtml() {
+  const rv = S.items.filter(i => i.status === 'review').length;
+  const T = [['cards', 'بطاقات الأخبار'], ['items', 'التحرير والمراجعة' + (rv && can('approve') ? `<span class="dk-b">${rv}</span>` : '')], ['pres', 'شاشة المذيع']];
+  if (S.me) T.push(['acct', can('users') || can('sources') ? 'الإدارة والحساب' : 'حسابي']);
+  T.push(['old', 'نشرة سريعة (بدون مراجعة)']);
+  return `<div class="dk-tabs">${T.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}<span class="sp"></span>${S.me ? `<span class="dk-who">${esc(S.me.name)} · ${esc(S.me.roleLabel)}</span><button data-a="logout">خروج</button>` : ''}</div>`;
+}
+function loginHtml(why) {
+  return `<div class="panel dk-login"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l">اسم المستخدم</label><input id="lg_u" autocomplete="username" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px">كلمة المرور</label><input id="lg_p" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" data-a="login">دخول</button></div><p class="dk-note">الحساب الأول هو admin، وكلمة مروره عند صاحب المنصة. مدير النظام ينشئ باقي الحسابات.</p></div>`;
+}
+function render() {
+  const paneOld = S.tab === 'old'; old.style.display = paneOld ? '' : 'none';
+  if (!S.me) { root.innerHTML = tabsHtml() + (paneOld ? '' : loginHtml()); bindTabs(); renderTpl(); return; }
+  let h = tabsHtml();
+  if (S.tab === 'cards') h += cardsHtml(); else if (S.tab === 'items') h += itemsHtml(); else if (S.tab === 'pres') h += presHtml(); else if (S.tab === 'acct') h += acctHtml();
+  root.innerHTML = h; bindTabs(); if (S.tab === 'pres') markShown(); renderTpl();
+}
+function bindTabs() {
+  root.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; if ((S.tab === 'items' || S.tab === 'pres') && S.me) refresh().then(render); if (S.tab === 'acct' && can('users')) loadUsers(); render(); });
+}
+root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b, e); });
+root.addEventListener('change', e => { const f = e.target.closest('[data-c]'); if (f) chg(f.dataset.c, f, e); });
+root.addEventListener('input', e => { if (e.target.id === 'cq') { S.f.q = e.target.value; } });
+root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lg_p') act('login', e.target); });
+
+async function refresh() { try { const r = await D('items.list'); S.items = r.items; } catch (e) { if (e.status !== 401) toast(e.message, true); } }
+async function boot() {
+  if (!tk()) { render(); return; }
+  try { const r = await D('boot'); S.me = r.user; S.boot = r; S.perms = r.perms; await refresh(); S.tab = S.tab === 'old' ? 'old' : 'cards'; if (S.me.mustChange) { S.tab = 'acct'; toast('غيّر كلمة المرور المؤقتة من صفحة حسابي', false); } } catch { S.me = null; }
+  render();
+}
+async function loadUsers() { try { S.users = (await D('users.list')).users; render(); } catch (e) { toast(e.message, true); } }
+
+// ---------- cards ----------
+function cluster(cards) {
+  const T = cards.map(c => toks(c.title)); const par = cards.map((_, i) => i); const f = i => par[i] === i ? i : (par[i] = f(par[i]));
+  for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
+    if (cards[i].source === cards[j].source) continue; let n = 0; T[i].forEach(w => { if (T[j].has(w)) n++; }); const u = T[i].size + T[j].size - n;
+    if (n >= 3 && u && n / u >= 0.4) par[f(i)] = f(j);
+  }
+  const g = {}; cards.forEach((c, i) => (g[f(i)] ||= []).push(c));
+  return Object.values(g).map(m => {
+    m.sort((a, b) => (Date.parse(b.iso) || 0) - (Date.parse(a.iso) || 0));
+    const ns = m.map(c => ({ s: c.source, n: numsOf(c.title + ' ' + c.summary) })).filter(x => x.n.size);
+    let conf = '';
+    if (ns.length > 1) { const all = new Set(); ns.forEach(x => x.n.forEach(v => all.add(v))); const common = [...all].filter(v => ns.every(x => x.n.has(v))); const diff = [...all].filter(v => !common.includes(v)); if (diff.length) conf = ns.map(x => x.s + ': ' + [...x.n].join('، ')).join(' | '); }
+    return { id: m[0].source + '|' + m[0].title.slice(0, 40), members: m, conf };
+  }).sort((a, b) => b.members.length - a.members.length || (Date.parse(b.members[0].iso) || 0) - (Date.parse(a.members[0].iso) || 0));
+}
+function shownClusters() {
+  const { q, region, period } = S.f; const now = Date.now(); const qq = AR(q);
+  return S.clusters.filter(c => c.members.some(m => (region === 'all' || m.region === region || m.manual) && (!+period || (Date.parse(m.iso) && now - Date.parse(m.iso) <= +period * 3600000)) && (!qq || AR(m.title + ' ' + m.summary).includes(qq))));
+}
+function cardsHtml() {
+  const B = S.boot, list = shownClusters();
+  let h = `<div class="panel"><h2 class="h">بطاقات الأخبار</h2><p class="sub">اجلب الأخبار، اختر ما يصلح، وأنشئ خبرا مسودة مرتبطا بمصدره. لا يُضاف أي رابط أو رقم أو تصريح من خارج المصدر.</p>
+  <div class="dk-g"><div><label class="l">بحث بالموضوع</label><input id="cq" value="${esc(S.f.q)}" placeholder="كلمة في العنوان"></div>
+  <div><label class="l">المنطقة</label><select data-c="region">${[['all', 'الكل'], ['eg', 'مصر'], ['ar', 'عربي'], ['world', 'عالمي']].map(([v, l]) => `<option value="${v}" ${S.f.region === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  <div><label class="l">الفترة</label><select data-c="period">${[['0', 'كل ما جُلب'], ['6', 'آخر 6 ساعات'], ['24', 'آخر 24 ساعة'], ['72', 'آخر 3 أيام']].map(([v, l]) => `<option value="${v}" ${S.f.period === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  <div><label class="l">لغة الصياغة</label><select data-c="lang">${[['fusha', 'فصحى (افتراضي للنشرات)'], ['simple', 'فصحى مبسطة'], ['egy', 'مصرية مبسطة']].map(([v, l]) => `<option value="${v}" ${S.lang === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+  <p class="dk-note">المصادر المفعلة: ${esc((B.sources || []).join('، ') || 'لا شيء')} ${can('sources') ? '(يعدلها من صفحة الإدارة)' : ''}</p>
+  <div class="row" style="margin-top:8px"><button class="btn" data-a="fetch">${S.busyMsg === 'fetch' ? 'جاري الجلب...' : 'جلب الأخبار'}</button><button class="btn g" data-a="manual">إدخال مصدر يدويا</button></div>
+  ${S.fetched ? `<p class="dk-note">آخر جلب: ${cairoMs(Date.parse(S.fetched))} (القاهرة) · ${S.cards.length} مادة في ${S.clusters.length} حدث</p>` : ''}
+  ${S.manual ? `<div class="dk-card"><b>مصدر يدوي (بيان أو خبر منشور)</b><div class="dk-g"><div><label class="l">العنوان</label><input id="mn_t"></div><div><label class="l">الجهة الناشرة</label><input id="mn_s"></div><div><label class="l">رابط المادة الأصلية (إن وُجد)</label><input id="mn_l" style="direction:ltr;text-align:left"></div><div><label class="l">وقت النشر (بتوقيت جهازك)</label><input id="mn_d" type="datetime-local"></div></div><label class="l" style="margin-top:8px">نص المادة أو مقتطف منها</label><textarea id="mn_x" style="min-height:90px"></textarea><div class="row" style="margin-top:8px"><button class="btn s" data-a="manualadd">أضف البطاقة</button><button class="btn g s" data-a="manual">إلغاء</button></div></div>` : ''}</div>`;
+  if (!S.cards.length) h += '<div class="empty" style="margin-top:12px">لم تُجلب أخبار بعد. اضغط جلب الأخبار أو أدخل مصدرا يدويا.</div>';
+  list.forEach(c => {
+    const m = c.members[0], on = S.sel.has(c.id);
+    h += `<div class="dk-card ${on ? 'sel' : ''}"><label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-c="pick" data-id="${esc(c.id)}" ${on ? 'checked' : ''} style="width:20px;height:20px;margin-top:6px"><div style="flex:1"><h4>${esc(m.title)}</h4>
+    <div class="dk-meta"><span class="dk-tag warn">غير متحقق</span>${c.members.length > 1 ? `<span class="dk-tag">${c.members.length} تغطيات لنفس الواقعة</span>` : ''}${m.manual ? '<span class="dk-tag">مدخل يدويا</span>' : ''}</div>
+    <div class="dk-src">${c.members.map(x => `<div>${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.source)}</a>` : esc(x.source) + ' (بلا رابط)'} · نُشر: ${esc(cairo(x.iso))} · آخر تحديث: غير متاح من المصدر</div>`).join('')}</div>
+    ${m.summary ? `<div class="sub" style="margin:4px 0">${esc(m.summary)}</div>` : ''}${c.conf ? `<div class="dk-warn">اختلاف محتمل في الأرقام بين التغطيات، راجع قبل الاعتماد. ${esc(c.conf)}</div>` : ''}</div></label></div>`;
+  });
+  if (S.sel.size) h += `<div class="dk-bar"><b>${S.sel.size} محدد</b><button class="btn" data-a="make">${S.busyMsg === 'make' ? 'جاري الصياغة...' : 'إنشاء أخبار مسودة'}</button><button class="btn g s" data-a="makeplain">إنشاء بنص المصدر بدون صياغة آلية</button><button class="btn g s" data-a="clear">مسح التحديد</button></div>`;
+  return h;
+}
+async function doFetch() {
+  S.busyMsg = 'fetch'; render();
+  try {
+    const r = await post('news', { mode: 'cards', sources: S.boot.sources });
+    const keep = S.cards.filter(c => c.manual); S.cards = keep.concat(r.cards); S.clusters = cluster(S.cards); S.fetched = r.fetchedAt; S.sel.clear();
+    if (r.failed) toast('تعذر جلب ' + r.failed + ' من المصادر الآن، والباقي ظاهر. يمكنك إدخال مصدر يدويا', true);
+  } catch (e) { toast(e.message, true); }
+  S.busyMsg = ''; render();
+}
+async function makeItems(ai) {
+  const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return; if (cl.length > 15) { toast('الحد 15 خبرا في المرة الواحدة', true); return; }
+  S.busyMsg = 'make'; render(); const tpl = activeTpl();
+  try {
+    let lines = [];
+    if (ai) { const r = await post('news', { mode: 'compose', lang: S.lang, rules: tpl && tpl.approved ? tpl.rules : '', cards: cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') })) }); lines = r.lines; }
+    for (let i = 0; i < cl.length; i++) {
+      const c = cl[i], m = c.members[0], ln = ai ? lines.find(x => x.ref === i) : null;
+      const srcs = c.members.map(x => ({ source: x.source, title: x.title, link: x.link, iso: x.iso, manual: !!x.manual }));
+      const text = ln && ln.text ? ln.text : (m.summary || m.title); const warn = ln ? ln.warn : [];
+      if (c.conf) warn.push('اختلاف محتمل في الأرقام بين التغطيات');
+      await D('item.save', { f: { title: m.title, text, attr: sugAttr('press', srcs), kind: 'press', verify: 'unverified', sensitive: false, headline: false, sources: srcs, warn: ai && ln && ln.text ? warn : warn.concat(ai ? [] : ['نص المصدر كما ورد، لم تُجرَ صياغة'] ) } });
+    }
+    S.sel.clear(); await refresh(); S.tab = 'items'; toast('تم إنشاء ' + cl.length + ' مسودة');
+  } catch (e) { toast(e.message, true); }
+  S.busyMsg = ''; render();
+}
+
+// ---------- items ----------
+function itemsHtml() {
+  const its = S.items; const tot = its.reduce((a, i) => a + secs(i.text, i.attr), 0), ap = its.filter(i => i.status === 'approved').reduce((a, i) => a + secs(i.approved.text, i.approved.attr), 0);
+  const over = tot > S.target * 60;
+  let h = `<div class="panel"><h2 class="h">التحرير والمراجعة</h2><div class="dk-g"><div><label class="l">مدة النشرة المستهدفة (دقيقة)</label><input type="number" min="1" max="60" value="${S.target}" data-c="target" style="direction:ltr"></div><div><label class="l">إجمالي قراءة كل الأخبار</label><div class="dk-tag ${over ? 'bad' : 'ok'}" style="margin-top:8px">${fsec(tot)} من ${S.target} د</div></div><div><label class="l">المعتمد فقط</label><div class="dk-tag" style="margin-top:8px">${fsec(ap)}</div></div></div>
+  ${over ? `<div class="dk-warn">مجموع القراءة تجاوز المدة المستهدفة بمقدار ${fsec(tot - S.target * 60)}. اختصر أو احذف خبرا.</div>` : ''}
+  <div class="row" style="margin-top:10px">${can('rundown') ? '<button class="btn" data-a="addall">إضافة النشرة المعتمدة إلى الرن شيت</button>' : ''}<button class="btn g s" data-a="reload">تحديث القائمة</button></div></div>`;
+  if (!its.length) h += '<div class="empty" style="margin-top:12px">لا توجد أخبار بعد. أنشئها من بطاقات الأخبار.</div>';
+  its.forEach((i, ix) => h += itemHtml(i, ix));
+  return h;
+}
+function itemHtml(i, ix) {
+  const ed = can('edit'), op = S.open[i.id];
+  const warnings = []; if (!i.sources.length) warnings.push('خبر بلا مصدر'); (i.warn || []).forEach(w => warnings.push(w));
+  if (secs(i.text, i.attr) > 45) warnings.push('الخبر أطول من 45 ثانية قراءة');
+  const stCls = i.status === 'approved' ? 'ok' : i.status === 'review' ? 'warn' : '';
+  const dis = ed ? '' : 'disabled';
+  let h = `<div class="dk-card" data-id="${i.id}" data-rev="${i.rev}"><div class="dk-meta"><span class="dk-tag ${stCls}">${ST[i.status]} · نسخة ${i.ver}</span><span class="dk-tag ${i.verify === 'verified' ? 'ok' : i.verify === 'conflict' ? 'bad' : 'warn'}">${VER[i.verify]}</span>${i.sensitive ? '<span class="dk-tag bad">عاجل / حساس</span>' : ''}${i.headline ? '<span class="dk-tag">في موجز العناوين</span>' : ''}<span>قراءة ≈ ${fsec(secs(i.text, i.attr))}</span><span style="flex:1"></span>${ed ? `<button class="s" data-a="up" data-id="${i.id}">▲</button><button class="s" data-a="dn" data-id="${i.id}">▼</button>` : ''}</div>
+  <label class="l">العنوان</label><input data-f="title" value="${esc(i.title)}" ${dis}>
+  <label class="l" style="margin-top:8px">نص الخبر للقراءة</label><textarea data-f="text" style="min-height:120px" ${dis}>${esc(i.text)}</textarea>
+  <div class="dk-g"><div><label class="l">نوع المادة</label><select data-f="kind" ${dis}>${Object.entries(KIND).map(([k, v]) => `<option value="${k}" ${i.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div><label class="l">حالة التحقق</label><select data-f="verify" ${dis}>${Object.entries(VER).map(([k, v]) => `<option value="${k}" ${i.verify === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div><label class="l">صيغة الإسناد المقترحة للمذيع</label><input data-f="attr" value="${esc(i.attr)}" ${dis}></div></div>
+  <div class="row" style="margin-top:8px;gap:16px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="sensitive" ${i.sensitive ? 'checked' : ''} ${dis} style="width:18px;height:18px">عاجل أو حساس (اعتماده من رئيس التحرير)</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-f="headline" ${i.headline ? 'checked' : ''} ${dis} style="width:18px;height:18px">ضمن موجز العناوين</label></div>
+  <div class="dk-src">${i.sources.map(x => `<div>المصدر: ${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.source)}</a>` : esc(x.source) + ' (بلا رابط)'} · ${esc(cairo(x.iso))}${x.manual ? ' · مدخل يدويا' : ''}</div>`).join('') || '<div class="dk-tag bad">لا يوجد مصدر</div>'}</div>
+  ${warnings.map(w => `<div class="dk-warn">${esc(w)}</div>`).join('')}
+  ${i.approved ? `<div class="dk-note">النسخة المعتمدة الحالية: ${i.approved.ver} · اعتمدها ${esc(i.approved.by)} · ${cairoMs(i.approved.at)}${i.status !== 'approved' ? ' · التحديث الجديد لم يُعتمد بعد، والمذيع يرى المعتمدة' : ''}</div>` : ''}
+  <div class="dk-note">مقاييس: ${i.approved ? 'وقت الوصول لأول اعتماد ' + Math.max(1, Math.round((i.log.find(l => l.act.startsWith('اعتماد'))?.at - i.createdAt) / 60000)) + ' د · ' : ''}تعديلات تحريرية ${i.edits} · مرات الإرجاع ${i.returns}</div>
+  ${(i.comments || []).map(c => `<div class="dk-cm"><b>${esc(c.who)}</b> (${esc(c.role)}) · ${cairoMs(c.at)}<br>${esc(c.text)}</div>`).join('')}
+  <div class="row" style="margin-top:8px">`;
+  if (i.status === 'draft' && can('submit')) h += `<button class="btn s" data-a="submit" data-id="${i.id}">إرسال للمراجعة</button>`;
+  if (i.status === 'review' && can('approve')) h += `<button class="btn s" data-a="approve" data-id="${i.id}">اعتماد للهواء</button><input data-r="${i.id}" placeholder="سبب الإرجاع (إجباري)" style="flex:1;min-width:160px"><button class="btn g s" data-a="return" data-id="${i.id}">إرجاع للتعديل</button>`;
+  if (i.approved && can('rundown')) h += `<button class="btn g s" data-a="torun" data-id="${i.id}">إضافة المعتمد إلى الرن شيت</button>`;
+  h += `<button class="btn g s" data-a="log" data-id="${i.id}">${op ? 'إخفاء السجل' : 'السجل'}</button>`;
+  if (ed) h += `<button class="btn g s" data-a="del" data-id="${i.id}">حذف</button>`;
+  h += `</div>`;
+  if (S.me && (can('edit') || can('approve'))) h += `<div class="row" style="margin-top:8px"><input data-m="${i.id}" placeholder="تعليق على الخبر" style="flex:1"><button class="btn g s" data-a="comment" data-id="${i.id}">أضف تعليقا</button></div>`;
+  if (op) h += `<div class="dk-log">${i.log.slice().reverse().map(l => `${cairoMs(l.at)} · ${esc(l.who)} (${esc(l.role)}) · نسخة ${l.ver} · ${esc(l.act)}${l.note ? ': ' + esc(l.note) : ''}`).join('<br>')}</div>`;
+  return h + '</div>';
+}
+function cardOf(el) { return el.closest('.dk-card'); }
+async function saveCard(card) {
+  const g = k => card.querySelector('[data-f="' + k + '"]'); const it = S.items.find(x => x.id === card.dataset.id); if (!it) return;
+  const f = { title: g('title').value, text: g('text').value, attr: g('attr').value, kind: g('kind').value, verify: g('verify').value, sensitive: g('sensitive').checked, headline: g('headline').checked, sources: it.sources, warn: it.warn };
+  try { const r = await D('item.save', { id: it.id, rev: +card.dataset.rev, f }); Object.assign(it, r.item); render(); }
+  catch (e) { toast(e.message, true); if (e.data && e.data.item) { Object.assign(it, e.data.item); render(); } }
+}
+function replaceItem(r) { const i = S.items.findIndex(x => x.id === r.item.id); if (i >= 0) S.items[i] = r.item; else S.items.push(r.item); }
+
+// ---------- presenter ----------
+const shownSet = new Set();
+function presHtml() {
+  const its = S.items.filter(i => i.approved); const role = S.me.role;
+  let h = `<div class="panel"><h2 class="h">شاشة المذيع</h2><p class="sub">تعرض النسخة المعتمدة للهواء فقط. إن وُجد تعديل جديد لم يُعتمد يظهر تنبيه، وتبقى المعتمدة هي المعروضة.</p><div class="row"><button class="btn s" data-a="dltxt">تنزيل نسخة المذيع</button><button class="btn g s" data-a="printp">طباعة</button><button class="btn g s" data-a="reload">تحديث</button></div></div>`;
+  if (!its.length) return h + '<div class="empty" style="margin-top:12px">لا توجد أخبار معتمدة بعد.</div>';
+  const hl = its.filter(i => i.headline); if (hl.length) h += `<div class="dk-pres"><b>موجز العناوين</b><div class="tx">${hl.map(i => '• ' + esc(i.approved.title)).join('<br>')}</div></div>`;
+  its.forEach(i => { const a = i.approved; h += `<div class="dk-pres"><div class="dk-meta"><span class="dk-tag ok">معتمد للهواء · نسخة ${a.ver}</span>${i.status !== 'approved' ? '<span class="dk-tag warn">تحديث قيد المراجعة</span>' : ''}${a.sensitive ? '<span class="dk-tag bad">عاجل / حساس</span>' : ''}<span>اعتمده ${esc(a.by)} · ${cairoMs(a.at)}</span><span>قراءة ≈ ${fsec(secs(a.text, a.attr))}</span></div><b>${esc(a.title)}</b><div class="tx">${esc(a.text)}</div><div class="at">الإسناد: ${esc(a.attr)}</div></div>`; });
+  return h;
+}
+function markShown() { if (!['anchor', 'director'].includes(S.me.role)) return; S.items.filter(i => i.approved).forEach(i => { const k = i.id + ':' + i.approved.ver; if (!shownSet.has(k)) { shownSet.add(k); D('item.shown', { id: i.id }).catch(() => {}); } }); }
+function presText() {
+  const its = S.items.filter(i => i.approved); let t = 'نسخة المذيع | الحالة: معتمدة للهواء\nطُبعت: ' + cairoMs(Date.now()) + ' (القاهرة)\n\n';
+  const hl = its.filter(i => i.headline); if (hl.length) t += 'موجز العناوين:\n' + hl.map(i => '- ' + i.approved.title).join('\n') + '\n\n';
+  its.forEach((i, n) => { const a = i.approved; t += (n + 1) + '. ' + a.title + '\n[معتمد للهواء · نسخة ' + a.ver + ' · ' + a.by + ' · ' + cairoMs(a.at) + (i.status !== 'approved' ? ' · يوجد تحديث غير معتمد' : '') + ']\n' + a.text + '\n(الإسناد: ' + a.attr + ')\n\n'; });
+  return t;
+}
+
+// ---------- account / admin ----------
+function acctHtml() {
+  const B = S.boot; let h = `<div class="panel"><h2 class="h">حسابي</h2><div class="dk-g"><div><label class="l">كلمة المرور الحالية</label><input id="pw_o" type="password" style="direction:ltr"></div><div><label class="l">الجديدة (8 أحرف أو أكثر)</label><input id="pw_n" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="chpw">تغيير كلمة المرور</button></div></div>`;
+  if (can('sources')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">مصادر الأخبار</h2><p class="sub">فعّل أو عطّل المصادر التي تُجلب منها البطاقات.</p><div class="dk-g">${B.feeds.map(n => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-c="src" data-n="${esc(n)}" ${B.sources.includes(n) ? 'checked' : ''} style="width:18px;height:18px">${esc(n)}</label>`).join('')}</div></div>`;
+  if (can('users')) {
+    h += `<div class="panel" style="margin-top:12px"><h2 class="h">المستخدمون</h2><table class="dk-t"><tr><th>الاسم</th><th>المستخدم</th><th>الدور</th><th class="c">معطّل</th><th></th></tr>${S.users.map(u => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td><select data-c="urole" data-u="${esc(u.username)}">${Object.entries(B.roles).map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td class="c"><input type="checkbox" data-c="udis" data-u="${esc(u.username)}" ${u.disabled ? 'checked' : ''}></td><td><button class="btn g s" data-a="upw" data-u="${esc(u.username)}">كلمة مرور جديدة</button></td></tr>`).join('')}</table>
+    <h3 style="margin:16px 0 4px">إضافة مستخدم</h3><div class="dk-g"><div><label class="l">الاسم الظاهر</label><input id="nu_n"></div><div><label class="l">اسم المستخدم (إنجليزي)</label><input id="nu_u" style="direction:ltr"></div><div><label class="l">الدور</label><select id="nu_r">${Object.entries(B.roles).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div><div><label class="l">كلمة مرور مؤقتة (8+)</label><input id="nu_p" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="ucreate">إنشاء الحساب</button></div></div>`;
+    h += `<div class="panel" style="margin-top:12px"><h2 class="h">الصلاحيات حسب الدور</h2><p class="sub">قابلة للتعديل. مدير النظام يملك كل الصلاحيات دائما.</p><div style="overflow:auto"><table class="dk-t"><tr><th>الدور</th>${Object.entries(B.acts).map(([k, v]) => `<th class="c">${v}</th>`).join('')}</tr>${Object.entries(B.roles).map(([r, rl]) => `<tr><td>${rl}</td>${Object.keys(B.acts).map(a => `<td class="c"><input type="checkbox" data-c="perm" data-r="${r}" data-a2="${a}" ${B.perms[r].includes(a) ? 'checked' : ''} ${r === 'admin' ? 'disabled' : ''}></td>`).join('')}</tr>`).join('')}</table></div></div>`;
+  }
+  return h;
+}
+
+// ---------- actions ----------
+async function act(a, el) {
+  const id = el && el.dataset.id;
+  if (a === 'login') return guard(async () => { const c = (el && el.closest('.dk-login')) || root; const r = await D('login', { username: c.querySelector('#lg_u').value, password: c.querySelector('#lg_p').value }); localStorage.setItem('dtok', r.token); await boot(); });
+  if (a === 'logout') return guard(async () => { await D('logout', {}); localStorage.removeItem('dtok'); S.me = null; S.items = []; render(); });
+  if (a === 'fetch') return doFetch();
+  if (a === 'manual') { S.manual = !S.manual; return render(); }
+  if (a === 'manualadd') { const t = $('mn_t').value.trim(), s = $('mn_s').value.trim(); if (!t || !s) return toast('اكتب العنوان والجهة الناشرة', true); const l = $('mn_l').value.trim(); if (l && !/^https?:\/\//i.test(l)) return toast('الرابط لازم يبدأ بـ http', true); const d = $('mn_d').value; const c = { source: s, region: 'eg', title: t, summary: $('mn_x').value.trim(), link: l, iso: d ? new Date(d).toISOString() : '', manual: true }; S.cards.unshift(c); S.clusters = cluster(S.cards); const cl = S.clusters.find(x => x.members.includes(c)); if (cl) S.sel.add(cl.id); S.manual = false; return render(); }
+  if (a === 'make') return makeItems(true);
+  if (a === 'makeplain') return makeItems(false);
+  if (a === 'clear') { S.sel.clear(); return render(); }
+  if (a === 'reload') { await refresh(); return render(); }
+  if (a === 'log') { S.open[id] = !S.open[id]; return render(); }
+  if (a === 'up' || a === 'dn') { const i = S.items.findIndex(x => x.id === id), j = a === 'up' ? i - 1 : i + 1; if (j < 0 || j >= S.items.length) return; [S.items[i], S.items[j]] = [S.items[j], S.items[i]]; render(); return guard(() => D('items.order', { ids: S.items.map(x => x.id) })); }
+  if (a === 'submit') return guard(async () => { replaceItem(await D('item.submit', { id })); render(); toast('أُرسل للمراجعة'); });
+  if (a === 'approve') return guard(async () => { try { replaceItem(await D('item.approve', { id })); } catch (e) { if (e.data && e.data.needConfirm && confirm(e.message)) replaceItem(await D('item.approve', { id, confirmUnverified: true })); else throw e; } render(); toast('تم الاعتماد'); });
+  if (a === 'return') return guard(async () => { const v = root.querySelector('[data-r="' + id + '"]').value; replaceItem(await D('item.return', { id, comment: v })); render(); toast('رُجع للتعديل'); });
+  if (a === 'comment') return guard(async () => { const f = root.querySelector('[data-m="' + id + '"]'); replaceItem(await D('item.comment', { id, text: f.value })); render(); });
+  if (a === 'del') { if (!confirm('حذف هذا الخبر؟')) return; return guard(async () => { await D('item.delete', { id }); S.items = S.items.filter(x => x.id !== id); render(); }); }
+  if (a === 'torun') return guard(() => addToRundown([S.items.find(x => x.id === id)]));
+  if (a === 'addall') return guard(() => addToRundown(S.items.filter(i => i.approved), true));
+  if (a === 'dltxt') { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([presText()], { type: 'text/plain;charset=utf-8' })); l.download = 'anchor-copy.txt'; l.click(); return; }
+  if (a === 'printp') { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); f.contentDocument.write('<meta charset="utf-8"><body dir="rtl" style="font:18px/2 sans-serif;white-space:pre-wrap">' + esc(presText()) + '</body>'); f.contentDocument.close(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); return; }
+  if (a === 'chpw') return guard(async () => { await D('changepw', { old: $('pw_o').value, password: $('pw_n').value }); S.me.mustChange = false; $('pw_o').value = $('pw_n').value = ''; toast('تم تغيير كلمة المرور'); });
+  if (a === 'ucreate') return guard(async () => { await D('users.create', { name: $('nu_n').value, username: $('nu_u').value, role: $('nu_r').value, password: $('nu_p').value }); await loadUsers(); toast('تم إنشاء الحساب'); });
+  if (a === 'upw') { const p = prompt('كلمة المرور الجديدة المؤقتة (8 أحرف أو أكثر)'); if (!p) return; return guard(async () => { await D('users.update', { username: el.dataset.u, password: p }); toast('تم تغيير كلمة المرور'); }); }
+}
+async function chg(c, f) {
+  if (f.dataset.f && c === undefined) return;
+  if (c === 'region') S.f.region = f.value; else if (c === 'period') S.f.period = f.value; else if (c === 'lang') S.lang = f.value;
+  else if (c === 'pick') { f.checked ? S.sel.add(f.dataset.id) : S.sel.delete(f.dataset.id); }
+  else if (c === 'target') { S.target = Math.max(1, +f.value || 5); }
+  else if (c === 'src') { const n = [...root.querySelectorAll('[data-c="src"]')].filter(x => x.checked).map(x => x.dataset.n); return guard(async () => { const r = await D('sources.set', { sources: n }); S.boot.sources = r.sources; toast('تم حفظ المصادر'); }); }
+  else if (c === 'urole') return guard(async () => { await D('users.update', { username: f.dataset.u, role: f.value }); toast('تم تغيير الدور'); });
+  else if (c === 'udis') return guard(async () => { await D('users.update', { username: f.dataset.u, disabled: f.checked }); toast('تم'); });
+  else if (c === 'perm') { const o = {}; Object.keys(S.boot.roles).forEach(r => o[r] = [...root.querySelectorAll('[data-c="perm"][data-r="' + r + '"]')].filter(x => x.checked).map(x => x.dataset.a2)); return guard(async () => { const r = await D('perms.set', { perms: o }); S.boot.perms = r.perms; S.me.can = r.perms[S.me.role]; toast('تم حفظ الصلاحيات'); }); }
+  render();
+}
+root.addEventListener('change', e => { const f = e.target.closest('[data-f]'); if (f && !e.target.closest('[data-c]')) saveCard(cardOf(f)); });
+
+// ---------- rundown integration ----------
+function buildScript(a) { return a.text + '\n[الإسناد: ' + a.attr + ']'; }
+async function addToRundown(list, bulletin) {
+  list = list.filter(i => i && i.approved); if (!list.length) return toast('لا توجد أخبار معتمدة', true);
+  const open = $('studiobox').style.display === 'grid';
+  if (!open) { const t = activeTpl(); ep = { id: null, brief: { show: (t && t.approved ? t.name : '') || 'نشرة', guest: '' }, start: $('airtime').value, segments: [] }; load(ep); }
+  let seg;
+  if (bulletin) {
+    const hl = list.filter(i => i.headline); const sc = (hl.length ? 'موجز العناوين:\n' + hl.map(i => '- ' + i.approved.title).join('\n') + '\n\n' : '') + list.map(i => i.approved.title + '\n' + buildScript(i.approved)).join('\n\n');
+    seg = { type: 'news', title: 'النشرة المعتمدة', min: Math.max(0.5, Math.round(list.reduce((a, i) => a + secs(i.approved.text, i.approved.attr), 0) / 30) / 2), script: sc, cue: 'موسيقى النشرة', mp: '', ref: { ids: list.map(i => ({ id: i.id, ver: i.approved.ver })) } };
+  } else { const i = list[0]; seg = { type: 'news', title: i.approved.title, min: Math.max(0.5, Math.round(secs(i.approved.text, i.approved.attr) / 30) / 2), script: buildScript(i.approved), cue: '', mp: '', ref: { ids: [{ id: i.id, ver: i.approved.ver }] } }; }
+  ep.segments.splice(Math.max(0, sel + 1), 0, seg); sel = ep.segments.indexOf(seg); draw();
+  document.querySelector('.rail [data-v=studio]').click();
+  for (const i of list) D('item.log', { id: i.id, act: 'أُضيفت نسخة ' + i.approved.ver + ' إلى الرن شيت' }).catch(() => {});
+  toast('أُضيف إلى الرن شيت مرتبطا بالنسخة المعتمدة');
+}
+const _inspect = inspect;
+inspect = function () {
+  _inspect(); const s = ep.segments[sel]; if (!s || !s.ref) return; const P = $('insp');
+  const ids = s.ref.ids || []; let msg = '', upd = false;
+  if (!S.me) msg = 'مرتبط بخبر معتمد. سجّل الدخول في ديسك الأخبار لفحص التحديثات.';
+  else {
+    const parts = ids.map(r => { const it = S.items.find(x => x.id === r.id); return it && it.approved ? { it, r } : null; });
+    if (parts.some(p => !p)) msg = 'تعذر العثور على نسخة معتمدة لأحد الأخبار المرتبطة.';
+    else if (parts.some(p => p.it.approved.ver > p.r.ver)) { upd = true; msg = 'يوجد تحديث معتمد لهذا الخبر.'; }
+    else msg = 'مرتبط بالنسخة المعتمدة ' + parts.map(p => p.r.ver).join('، ') + (parts.some(p => p.it.status !== 'approved') ? ' · يوجد تحديث قيد المراجعة لم يُعتمد بعد.' : ' · محدّث.');
+  }
+  const d = document.createElement('div'); d.className = 'dk-ref'; d.innerHTML = '<span>' + esc(msg) + '</span>' + (upd ? '<button class="btn s">تحديث بالنسخة المعتمدة</button>' : '');
+  P.prepend(d); const b = d.querySelector('button'); if (b) b.onclick = async () => {
+    const its = ids.map(r => S.items.find(x => x.id === r.id)); const was = s.script;
+    if (ids.length === 1) { s.script = buildScript(its[0].approved); s.title = its[0].approved.title; } else { const hl = its.filter(i => i.headline); s.script = (hl.length ? 'موجز العناوين:\n' + hl.map(i => '- ' + i.approved.title).join('\n') + '\n\n' : '') + its.map(i => i.approved.title + '\n' + buildScript(i.approved)).join('\n\n'); }
+    s.ref.ids = its.map(i => ({ id: i.id, ver: i.approved.ver })); draw(); toast('وصل التحديث المعتمد إلى الرن شيت');
+    its.forEach(i => D('item.log', { id: i.id, act: 'وصل التحديث (نسخة ' + i.approved.ver + ') إلى شاشة الرن شيت' }).catch(() => {}));
+  };
+};
+
+// ---------- templates ----------
+const tv = document.createElement('section'); tv.className = 'view'; tv.id = 'v-tpl'; sec_.parentNode.appendChild(tv);
+const rb = document.createElement('button'); rb.dataset.v = 'tpl'; rb.innerHTML = '<span class="i-tpl"></span>القالب';
+rb.querySelector('span').innerHTML = '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
+document.querySelector('.rail [data-v=news]').after(rb);
+rb.onclick = () => { document.querySelectorAll('.rail button').forEach(x => x.classList.toggle('on', x === rb)); document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-tpl')); renderTpl(); };
+document.querySelectorAll('.rail button').forEach(b => { if (b !== rb) b.addEventListener('click', () => rb.classList.remove('on')); });
+let tid = '';
+const activeTpl = () => (S.boot && S.boot.tpls || []).find(t => t.id === tid) || (S.boot && S.boot.tpls.find(t => t.approved)) || null;
+const TYPE = { open: 'فترة مفتوحة', talk: 'برنامج حواري', bulletin: 'نشرة', phone: 'مداخلة هاتفية' };
+const LANG = { fusha: 'فصحى', simple: 'فصحى مبسطة', egy: 'مصرية' };
+function renderTpl() {
+  if (!tv.classList.contains('on')) return;
+  if (!S.me) { tv.innerHTML = loginHtml('قوالب البرامج والمحطات محفوظة للفريق. سجّل الدخول.'); tv.onclick = e => { const b = e.target.closest('[data-a="login"]'); if (b) act('login'); }; return; }
+  const L = S.boot.tpls; let t = L.find(x => x.id === tid) || L[0]; if (t) tid = t.id;
+  const ed = can('templates'), ap = can('approve'); const dis = ed ? '' : 'disabled';
+  const ex = (t && t.extra) || {};
+  tv.innerHTML = `<div class="panel"><h2 class="h">قالب البرنامج أو المحطة</h2><p class="sub">اسم المحطة وعبارات التقديم الرسمية تأتي من القالب المعتمد فقط. بدون قالب معتمد تُستخدم افتتاحية محايدة.</p>
+  <div class="row"><select id="t_pick" style="max-width:320px">${L.map(x => `<option value="${x.id}" ${x.id === tid ? 'selected' : ''}>${esc(x.name || 'بدون اسم')} · ${TYPE[x.type]}${x.approved ? ' · معتمد' : ' · غير معتمد'}</option>`).join('') || '<option>لا توجد قوالب</option>'}</select>${ed ? '<button class="btn g s" id="t_new">قالب جديد</button>' : ''}</div></div>
+  ${t || ed ? tplForm(t || { type: 'talk', lang: 'fusha', extra: {} }, dis, ap, ex) : ''}`;
+  const g = id => tv.querySelector('#' + id);
+  g('t_pick') && (g('t_pick').onchange = e => { tid = e.target.value; renderTpl(); });
+  g('t_new') && (g('t_new').onclick = () => { const n = { id: '', name: '', station: '', type: 'talk', audience: '', lang: 'simple', tone: '', intro: '', outro: '', breaks: '', rules: '', extra: {}, approved: false }; S.boot.tpls.push(n); tid = ''; renderTpl(); });
+  const ty = g('t_type'); if (ty) ty.onchange = () => { if (ty.value === 'bulletin') g('t_lang').value = 'fusha'; tv.querySelectorAll('[data-ty]').forEach(x => x.style.display = x.dataset.ty.split(',').includes(ty.value) ? '' : 'none'); };
+  g('t_save') && (g('t_save').onclick = () => guard(async () => {
+    const f = { id: tid, name: g('t_name').value, station: g('t_st').value, type: g('t_type').value, audience: g('t_aud').value, lang: g('t_lang').value, tone: g('t_tone').value, intro: g('t_in').value, outro: g('t_out').value, breaks: g('t_br').value, rules: g('t_rules').value, approved: g('t_ap') ? g('t_ap').checked : false, extra: { minutes: g('t_min').value, guests: g('t_gs').value, callMin: g('t_cm').value, screening: g('t_scr').value } };
+    const r = await D('tpl.save', { tpl: f }); const L2 = S.boot.tpls.filter(x => x.id && x.id !== r.tpl.id); L2.push(r.tpl); S.boot.tpls = L2; tid = r.tpl.id; toast(r.tpl.approved ? 'تم الحفظ والقالب معتمد' : 'تم الحفظ. القالب غير معتمد بعد'); renderTpl();
+  }));
+  g('t_del') && (g('t_del').onclick = () => { if (!tid || !confirm('حذف القالب؟')) return; guard(async () => { await D('tpl.delete', { id: tid }); S.boot.tpls = S.boot.tpls.filter(x => x.id !== tid); tid = ''; renderTpl(); }); });
+  g('t_build') && (g('t_build').onclick = () => t && t.id && buildFromTpl(t));
+  g('t_use') && (g('t_use').onclick = () => { if (!t || !t.id) return; $('show').value = t.approved ? t.name : ''; if (t.tone) { const o = [...$('tone').options].find(x => x.text.includes(t.tone) || x.value === t.tone); if (o) $('tone').value = o.value; } document.querySelector('.rail [data-v=studio]').click(); toast('تم نقل اسم البرنامج إلى شاشة الإعداد'); });
+}
+function tplForm(t, dis, ap, ex) {
+  const ty = t.type; const sh = (k) => `data-ty="${k}" style="${k.split(',').includes(ty) ? '' : 'display:none'}"`;
+  return `<div class="panel" style="margin-top:12px"><div class="dk-g"><div><label class="l">اسم البرنامج</label><input id="t_name" value="${esc(t.name)}" ${dis}></div><div><label class="l">اسم المحطة</label><input id="t_st" value="${esc(t.station)}" ${dis}></div><div><label class="l">نوع البرنامج</label><select id="t_type" ${dis}>${Object.entries(TYPE).map(([k, v]) => `<option value="${k}" ${ty === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div><label class="l">لغة التقديم</label><select id="t_lang" ${dis}>${Object.entries(LANG).map(([k, v]) => `<option value="${k}" ${t.lang === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div><div><label class="l">الجمهور</label><input id="t_aud" value="${esc(t.audience)}" ${dis}></div><div><label class="l">النبرة</label><input id="t_tone" value="${esc(t.tone)}" ${dis}></div></div>
+  <div class="dk-g"><div ${sh('bulletin')}><label class="l">مدة النشرة (د)</label><input id="t_min" type="number" value="${ex.minutes || 5}" ${dis}></div><div ${sh('talk')}><label class="l">عدد الضيوف المعتاد</label><input id="t_gs" type="number" value="${ex.guests || 1}" ${dis}></div><div ${sh('phone')}><label class="l">أقصى مدة للمداخلة (د)</label><input id="t_cm" type="number" value="${ex.callMin || 4}" ${dis}></div><div ${sh('phone')}><label class="l">ملاحظات فرز المتصلين</label><input id="t_scr" value="${esc(ex.screening || '')}" ${dis}></div></div>
+  <label class="l" style="margin-top:10px">الافتتاحية (يمكنك استخدام {المحطة} و{البرنامج})</label><textarea id="t_in" style="min-height:80px" ${dis}>${esc(t.intro)}</textarea>
+  <label class="l" style="margin-top:10px">الخاتمة</label><textarea id="t_out" style="min-height:70px" ${dis}>${esc(t.outro)}</textarea>
+  <label class="l" style="margin-top:10px">الفواصل الثابتة (كل سطر: الاسم | الدقائق | كيو)</label><textarea id="t_br" style="min-height:70px" ${dis}>${esc(t.breaks)}</textarea>
+  <label class="l" style="margin-top:10px">قواعد كتابة الأسماء والأرقام</label><textarea id="t_rules" style="min-height:70px" ${dis}>${esc(t.rules)}</textarea>
+  ${ap ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="t_ap" type="checkbox" ${t.approved ? 'checked' : ''} style="width:18px;height:18px">قالب معتمد من الفريق</label>` : `<p class="dk-note">حالة القالب: ${t.approved ? 'معتمد' : 'غير معتمد. يعتمده المراجع أو رئيس التحرير'}.</p>`}
+  <div class="row" style="margin-top:12px">${dis ? '' : '<button class="btn" id="t_save">حفظ القالب</button><button class="btn g" id="t_del">حذف</button>'}<button class="btn s" id="t_build">ابنِ حلقة من القالب</button><button class="btn g s" id="t_use">استخدمه في إعداد الحلقة بالذكاء</button></div></div>`;
+}
+function buildFromTpl(t) {
+  const ok = t.approved; const rep = s => String(s || '').replace(/\{المحطة\}/g, ok ? t.station : '').replace(/\{البرنامج\}/g, ok ? t.name : '');
+  const intro = ok && t.intro.trim() ? rep(t.intro) : 'أهلا بكم.';
+  const segs = [{ type: 'intro', title: 'الافتتاحية' + (ok ? '' : ' (محايدة، لا يوجد قالب معتمد)'), min: 1, script: intro, cue: '', mp: '' }];
+  const brk = (t.breaks || '').split('\n').map(x => x.trim()).filter(Boolean).map(l => { const [n, m, c] = l.split('|').map(x => x.trim()); return { type: 'break', title: n || 'فاصل', min: +m || 1, script: '', cue: c || '', mp: '' }; });
+  const ex = t.extra || {};
+  if (t.type === 'bulletin') segs.push({ type: 'news', title: 'النشرة', min: +ex.minutes || 5, script: '', cue: 'تُضاف الأخبار المعتمدة من مكتب التحرير', mp: '' }, ...brk);
+  else if (t.type === 'phone') segs.push({ type: 'qa', title: 'المداخلة الهاتفية', min: +ex.callMin || 4, script: ex.screening ? 'فرز المتصلين: ' + ex.screening : '', cue: '', mp: '' }, ...brk);
+  else if (t.type === 'open') segs.push({ type: 'links', title: 'فقرة أولى', min: 5, script: '', cue: '', mp: '' }, ...(brk.length ? brk : [{ type: 'break', title: 'فاصل', min: 2, script: '', cue: '', mp: '' }]), { type: 'links', title: 'فقرة ثانية', min: 5, script: '', cue: '', mp: '' });
+  else { const n = Math.max(1, +ex.guests || 1); for (let i = 1; i <= n; i++) segs.push({ type: 'qa', title: n > 1 ? 'محور الضيف ' + i : 'المحور الأول', min: 8, script: '', cue: '', mp: '' }); segs.push(...brk); }
+  segs.push({ type: 'closing', title: 'الخاتمة', min: 1, script: ok && t.outro.trim() ? rep(t.outro) : 'شكرا لكم على المتابعة.', cue: '', mp: '' });
+  ep = { id: null, brief: { show: ok ? t.name : '', guest: '', minutes: segs.reduce((a, s) => a + s.min, 0), kind: t.type === 'open' ? 'open' : 'talk', tpl: t.id }, start: $('airtime').value, segments: segs };
+  load(ep); document.querySelector('.rail [data-v=studio]').click(); toast(ok ? 'بُنيت الحلقة من القالب المعتمد' : 'القالب غير معتمد، استُخدمت افتتاحية محايدة');
+}
+
+// ---------- start ----------
+setInterval(() => { if (S.me && document.visibilityState === 'visible' && $('v-news').classList.contains('on') && (S.tab === 'items' || S.tab === 'pres') && !root.contains(document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName) ? document.activeElement : null)) refresh().then(render); }, 45000);
+window.__desk = S;
+boot();
+})();
