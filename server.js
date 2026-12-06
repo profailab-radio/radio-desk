@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { deskApi, errOut, sessionUser } from './deskapi.js';
+import { deskApi, errOut, sessionUser, sourcesOn } from './deskapi.js';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -232,7 +232,7 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
       }
       if (url.pathname === '/api/news' && b.mode === 'cards') {
         const names = Array.isArray(b.sources) ? b.sources : null;
-        const sel = FEEDS.filter(f => !names || names.includes(f.name));
+        const sel = (await sourcesOn()).filter(f => !names || names.includes(f.name));
         const all = (await Promise.all(sel.map(readFeed))).flat();
         if (!all.length) return send(res, 502, { error: 'تعذر جلب الأخبار الآن. يمكنك إدخال مصدر يدويا' });
         const cards = all.map(i => { const t = Date.parse(i.date); return { source: i.source, region: i.region, title: i.title, summary: i.summary, link: /^https?:\/\//i.test(i.link) ? i.link : '', iso: isNaN(t) ? '' : new Date(t).toISOString() }; });
@@ -325,7 +325,7 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         return send(res, 200, { lines });
       }
       if (url.pathname === '/api/news') {
-        const sel = FEEDS.filter(f => !b.regions || b.regions.includes(f.region));
+        const sel = (await sourcesOn()).filter(f => !b.regions || b.regions.includes(f.region));
         const all = (await Promise.all(sel.map(readFeed))).flat();
         if (!all.length) return send(res, 502, { error: 'تعذر جلب الأخبار الآن' });
         // balance sources: up to 6 per source, shuffle by recency order within source
