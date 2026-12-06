@@ -233,6 +233,7 @@ async function makeBulletin() {
         let r = null;
         try { r = await twice(Object.assign({ stage: 'expand', headlines: batch.map(x => ({ n: x.n, line: x.line })) }, base)); } catch (e) { r = null; }
         if (r && r.model) S.bul.model = r.model;
+        if (r && r.issues && r.issues.length) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + r.issues.length + ' فقرة لسه فيها صياغة تحليلية (تتجه/بهدف/مستقبل…)، راجعها وعدّلها قبل الاعتماد.';
         const got = new Map(((r && r.blocks) || []).map(x => [x.n, x.text]));
         batch.forEach(x => { x.text = got.get(x.n) || ''; });
         S.bul.done += batch.length; S.bul.msg = ''; render();
