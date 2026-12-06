@@ -138,6 +138,11 @@ input[type=range]{padding:0;height:26px;accent-color:var(--amber)}
 .aick{display:flex;gap:10px;align-items:flex-start;background:var(--g2);border:1px solid var(--ln);border-radius:9px;padding:10px 12px;font-size:13.5px;cursor:pointer}
 .aick input{width:20px;height:20px;margin-top:2px;accent-color:var(--amber)}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
+.authslot{display:flex;align-items:center;gap:8px;margin-inline-start:8px}
+.dk-hb{all:unset;cursor:pointer;padding:8px 14px;border-radius:8px;border:1px solid var(--amber);color:var(--amber);font-weight:700;font-size:13px;white-space:nowrap}
+.dk-hb.g{background:var(--amber);color:#1a1200}
+.dk-hw{font-size:13px;color:var(--mu);white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:980px){.authslot{order:-1;margin-inline-start:0;width:100%;justify-content:flex-start;padding-bottom:2px}.dk-hw{max-width:45vw}.dk-hb{padding:7px 12px;font-size:12.5px}}
 </style>
 </head>
 <body>
@@ -146,6 +151,7 @@ input[type=range]{padding:0;height:26px;accent-color:var(--amber)}
   <div class="logo"><div class="mk" data-i="mic"></div><div>غرفة التحكم<small>CONTROL ROOM</small></div></div>
   <div class="ep" id="eptitle">لا توجد حلقة مفتوحة</div>
   <div class="sp"></div>
+  <div class="authslot" id="authslot"></div>
   <div class="themes" id="themes" title="المظهر"><button data-t="dark" style="background:#14161b"></button><button data-t="midnight" style="background:#101a30"></button><button data-t="light" style="background:#fff"></button><button data-t="paper" style="background:#e9dfcb"></button></div>
   <div class="vu off" id="vu"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="lamp" id="lamp"><b></b>ON AIR</div>
@@ -248,4 +254,4 @@ input[type=range]{padding:0;height:26px;accent-color:var(--amber)}
 <script src="app.js"></script>
 <script src="desk.js"></script>
 </body>
-                                                                                                                                              </html>
+</html>
