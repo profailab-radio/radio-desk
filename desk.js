@@ -152,7 +152,7 @@ function cardsHtml() {
     <div><label class="l">المذيع اللي يقرأ النشرة</label><input data-c="breader" value="${esc(S.breader || (S.me && S.me.name) || '')}" placeholder="اسم المذيع"></div>
     <div><label class="l">معد النشرة (يكتبها)</label><input data-c="bwriter" value="${esc(S.bwriter || (S.me && S.me.name) || '')}" placeholder="اسم المعد"></div>
     <div><label class="l">أخبار الطقس</label><select data-c="bweather">${OPT('bweather', [['inline', 'جوّه النشرة'], ['separate', 'نشرة طقس منفصلة'], ['none', 'بدون']])}</select></div>
-    <div><label class="l">أخبار الرياضة</label><select data-c="bsports">${OPT('bsports', [['inline', 'جوّه النشرة'], ['separate', 'نشرة رياضة منفصلة'], ['none', 'بدون']])}</select></div></div>
+    <div><label class="l">أخبار الرياضة</label><select data-c="bsports">${OPT('bsports', [['inline', 'جوّه النشرة'], ['separate', 'نشرة رياضة منفصلة'], ['none', 'بدون']])}</select></div>${B.hasOpenAI ? `<div><label class="l">مزود التوليد</label><select data-c="bmodel">${[['auto', 'تلقائي (جوجل الأساسي)'], ['openai', 'OpenAI (أقوى صياغة)'], ['gemini', 'Gemini فقط']].map(([v, l]) => `<option value="${v}" ${(S.bmodel || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}</div>
     <div class="row" style="margin-top:10px"><button class="btn" data-a="bul">${S.busyMsg === 'bul' ? 'جاري التوليد...' : 'توليد النشرة'}</button><button class="btn g s" data-a="make">إنشاء أخبار مسودة (خبر خبر)</button><button class="btn g s" data-a="makeplain">إنشاء بنص المصدر</button><button class="btn g s" data-a="clear">مسح التحديد</button></div>
     <p class="dk-note">الطقس والرياضة بيتولّدوا من الأخبار المتاحة عنهم في المصادر. لو مفيش خبر طقس أو رياضة في المحدد، القسم مش بيتكتب ومش بيتخترع.</p></div>`;
   }
@@ -183,7 +183,7 @@ function bulHtml() {
   ${body}
   ${busy ? `<p class="dk-note">لسه بيتم كتابة ${pending} خبر…</p>` : ''}
   <div class="row" style="margin-top:10px">${!b.err && b.total > 0 && !busy ? `<button class="btn" data-a="bulappr">${S.busyMsg === 'bulappr' ? 'جاري الاعتماد...' : 'اعتماد النشرة'}</button>${can('rundown') ? '<button class="btn g s" data-a="bulapprrun">اعتماد وإضافة للرن شيت</button>' : ''}` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد (هيستبدل النص)'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
-  <p class="dk-note">بتراجع النشرة كلها مرة واحدة وتعتمدها بزر واحد، من غير إرسال للمراجعة خبر خبر.</p></div>`;
+  <p class="dk-note">بتراجع النشرة كلها مرة واحدة وتعتمدها بزر واحد، من غير إرسال للمراجعة خبر خبر.${b.model ? ' · الصياغة: ' + esc(b.model) : ''}</p></div>`;
 }
 function bulSync(el) {
   const b = S.bul; if (!b) return;
@@ -216,14 +216,14 @@ async function makeBulletin() {
   if (cl.length > 8) { toast('الحد 8 أخبار في النشرة الواحدة', true); return; }
   S.busyMsg = 'bul'; S.bul = { docs: [], done: 0, total: 0, msg: 'جاري تجهيز العناوين...', err: '' }; render();
   const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') }));
-  const base = { mode: 'bulletin', cards, name: S.bwriter || (S.me && S.me.name) || '', reader: S.breader || (S.me && S.me.name) || '', writer: S.bwriter || (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
+  const base = { mode: 'bulletin', model: S.bmodel || 'auto', cards, name: S.bwriter || (S.me && S.me.name) || '', reader: S.breader || (S.me && S.me.name) || '', writer: S.bwriter || (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
   const once = (p) => post('news', p);
   const twice = async (p) => { try { return await once(p); } catch (e) { return await once(p); } };
   try {
     const a = await twice(Object.assign({ stage: 'headlines' }, base));
     const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, open: d.open, close: d.close, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, cat: h.cat || 0, text: '' })) }));
     if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
-    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
+    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
     render();
     for (const d of docs) {
       for (let i = 0; i < d.items.length; i += 4) {
@@ -232,6 +232,7 @@ async function makeBulletin() {
         render();
         let r = null;
         try { r = await twice(Object.assign({ stage: 'expand', headlines: batch.map(x => ({ n: x.n, line: x.line })) }, base)); } catch (e) { r = null; }
+        if (r && r.model) S.bul.model = r.model;
         const got = new Map(((r && r.blocks) || []).map(x => [x.n, x.text]));
         batch.forEach(x => { x.text = got.get(x.n) || ''; });
         S.bul.done += batch.length; S.bul.msg = ''; render();
@@ -474,6 +475,7 @@ async function chg(c, f) {
   else if (c === 'selfapp') return guard(async () => { const r = await D('selfapp.set', { selfApp: f.value }); S.boot.selfApp = r.selfApp; toast('تم حفظ إعداد الاعتماد'); });
   else if (c === 'govf') return guard(async () => { const r = await D('gov.set', { gov: f.value }); S.boot.gov = r.gov; toast('تم حفظ محافظة النشرة'); });
   else if (c === 'pick') { f.checked ? S.sel.add(f.dataset.id) : S.sel.delete(f.dataset.id); }
+  else if (c === 'bmodel') { S.bmodel = f.value; }
   else if (c === 'target') { S.target = Math.max(1, +f.value || 5); }
   else if (c === 'srcon') return guard(async () => { const r = await D('src.toggle', { id: f.dataset.id, on: f.checked }); S.boot.feedList = r.feeds; S.boot.sources = r.feeds.filter(x => x.on).map(x => x.name); toast(f.checked ? 'تم تفعيل المصدر' : 'تم تعطيل المصدر'); render(); });
   else if (c === 'src') { const n = [...root.querySelectorAll('[data-c="src"]')].filter(x => x.checked).map(x => x.dataset.n); return guard(async () => { const r = await D('sources.set', { sources: n }); S.boot.sources = r.sources; toast('تم حفظ المصادر'); }); }
