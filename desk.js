@@ -66,7 +66,7 @@ const root = document.createElement('div'); root.id = 'dk'; sec_.append(root, ol
 function tabsHtml() {
   const rv = S.items.filter(i => i.status === 'review').length;
   const T = [['cards', 'بطاقات الأخبار'], ['items', 'التحرير والمراجعة' + (rv && can('approve') ? `<span class="dk-b">${rv}</span>` : '')], ['pres', 'شاشة المذيع']];
-  if (S.me) T.push(['acct', can('users') || can('sources') ? 'الإدارة والحساب' : 'حسابي']);
+  if (S.me) T.push(['acct', can('users') || can('sources') ? 'لوحة التحكم' : 'حسابي']);
   T.push(['old', 'نشرة سريعة (بدون مراجعة)']);
   return `<div class="dk-tabs">${T.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}<span class="sp"></span>${S.me ? `<span class="dk-who">${esc(S.me.name)} · ${esc(S.me.roleLabel)}</span><button data-a="logout">خروج</button>` : ''}</div>`;
 }
@@ -94,7 +94,7 @@ document.addEventListener('submit', e => { const f = e.target && e.target.closes
 async function refresh() { try { const r = await D('items.list'); S.items = r.items; } catch (e) { if (e.status !== 401) toast(e.message, true); } }
 async function boot() {
   if (!tk()) { render(); return; }
-  try { const r = await D('boot'); S.me = r.user; S.boot = r; S.perms = r.perms; await refresh(); S.tab = S.tab === 'old' ? 'old' : 'cards'; if (S.me.mustChange) { S.tab = 'acct'; toast('غيّر كلمة المرور المؤقتة من صفحة حسابي', false); } } catch { S.me = null; }
+  try { const r = await D('boot'); S.me = r.user; S.boot = r; S.perms = r.perms; if (r.tplSel) tid = r.tplSel; await refresh(); S.tab = S.tab === 'old' ? 'old' : 'cards'; if (S.me.mustChange) { S.tab = 'acct'; toast('غيّر كلمة المرور المؤقتة من صفحة حسابي', false); } } catch { S.me = null; }
   render();
 }
 async function loadUsers() { try { S.users = (await D('users.list')).users; S.usersLoaded = 1; render(); } catch (e) { toast(e.message, true); } }
@@ -235,7 +235,8 @@ function presText() {
 
 // ---------- account / admin ----------
 function acctHtml() {
-  const B = S.boot; let h = `<div class="panel"><h2 class="h">حسابي</h2><div class="dk-g"><div><label class="l">كلمة المرور الحالية</label><input id="pw_o" type="password" style="direction:ltr"></div><div><label class="l">الجديدة (8 أحرف أو أكثر)</label><input id="pw_n" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="chpw">تغيير كلمة المرور</button></div></div>`;
+  const B = S.boot; let h = `<div class="panel"><h2 class="h">${can('users') ? 'لوحة التحكم' : 'حسابي'}</h2><div class="dk-g"><div><label class="l">كلمة المرور الحالية</label><input id="pw_o" type="password" style="direction:ltr"></div><div><label class="l">الجديدة (8 أحرف أو أكثر)</label><input id="pw_n" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="chpw">تغيير كلمة المرور</button></div></div>`;
+  if (can('invite') && !can('users')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">إضافة زميل</h2><p class="sub">تقدر تضيف زميل بنفسك بدور محرر. ترقية أي حد لأدمن بيد مدير النظام.</p><div class="dk-g"><div><label class="l">الاسم الظاهر</label><input id="iv_n"></div><div><label class="l">اسم المستخدم (إنجليزي)</label><input id="iv_u" style="direction:ltr"></div><div><label class="l">كلمة مرور مؤقتة (8+)</label><input id="iv_p" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="uinvite">إضافة الزميل</button></div></div>`;
   if (can('sources')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">مصادر الأخبار</h2><p class="sub">فعّل أو عطّل المصادر التي تُجلب منها البطاقات.</p><div class="dk-g">${B.feeds.map(n => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-c="src" data-n="${esc(n)}" ${B.sources.includes(n) ? 'checked' : ''} style="width:18px;height:18px">${esc(n)}</label>`).join('')}</div></div>`;
   if (can('users')) {
     h += `<div class="panel" style="margin-top:12px"><h2 class="h">المستخدمون</h2><table class="dk-t"><tr><th>الاسم</th><th>المستخدم</th><th>الدور</th><th class="c">معطّل</th><th></th></tr>${S.users.map(u => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td><select data-c="urole" data-u="${esc(u.username)}">${Object.entries(B.roles).map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td class="c"><input type="checkbox" data-c="udis" data-u="${esc(u.username)}" ${u.disabled ? 'checked' : ''}></td><td><button class="btn g s" data-a="upw" data-u="${esc(u.username)}">كلمة مرور جديدة</button></td></tr>`).join('')}</table>
@@ -276,6 +277,7 @@ async function act(a, el) {
   if (a === 'dltxt') { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([presText()], { type: 'text/plain;charset=utf-8' })); l.download = 'anchor-copy.txt'; l.click(); return; }
   if (a === 'printp') { const f = document.createElement('iframe'); f.style.display = 'none'; document.body.appendChild(f); f.contentDocument.write('<meta charset="utf-8"><body dir="rtl" style="font:18px/2 sans-serif;white-space:pre-wrap">' + esc(presText()) + '</body>'); f.contentDocument.close(); f.contentWindow.print(); setTimeout(() => f.remove(), 3000); return; }
   if (a === 'chpw') return guard(async () => { await D('changepw', { old: $('pw_o').value, password: $('pw_n').value }); S.me.mustChange = false; $('pw_o').value = $('pw_n').value = ''; toast('تم تغيير كلمة المرور'); });
+  if (a === 'uinvite') return guard(async () => { await D('users.create', { name: $('iv_n').value, username: $('iv_u').value, role: 'editor', password: $('iv_p').value }); $('iv_n').value = $('iv_u').value = $('iv_p').value = ''; toast('تمت إضافة الزميل. سلّمه اسم المستخدم وكلمة المرور المؤقتة'); });
   if (a === 'ucreate') return guard(async () => { await D('users.create', { name: $('nu_n').value, username: $('nu_u').value, role: $('nu_r').value, password: $('nu_p').value }); await loadUsers(); toast('تم إنشاء الحساب'); });
   if (a === 'upw') { const p = prompt('كلمة المرور الجديدة المؤقتة (8 أحرف أو أكثر)'); if (!p) return; return guard(async () => { await D('users.update', { username: el.dataset.u, password: p }); toast('تم تغيير كلمة المرور'); }); }
 }
@@ -345,6 +347,11 @@ const tv = document.createElement('section'); tv.className = 'view'; tv.id = 'v-
 const rb = document.createElement('button'); rb.dataset.v = 'tpl'; rb.innerHTML = '<span class="i-tpl"></span>القالب';
 rb.querySelector('span').innerHTML = '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
 document.querySelector('.rail [data-v=news]').after(rb);
+const pnb = document.createElement('button'); pnb.innerHTML = '<span></span>لوحة التحكم';
+pnb.querySelector('span').innerHTML = '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg>';
+document.querySelector('.rail [data-v=news]').after(pnb);
+pnb.onclick = () => { document.querySelectorAll('.rail button').forEach(x => x.classList.toggle('on', x === pnb)); document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-news')); if (!S.me) { render(); toast('سجّل الدخول الأول عشان تفتح لوحة التحكم', true); return; } S.tab = 'acct'; render(); };
+document.querySelectorAll('.rail button').forEach(b => { if (b !== pnb) b.addEventListener('click', () => pnb.classList.remove('on')); });
 rb.onclick = () => { document.querySelectorAll('.rail button').forEach(x => x.classList.toggle('on', x === rb)); document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-tpl')); renderTpl(); };
 document.querySelectorAll('.rail button').forEach(b => { if (b !== rb) b.addEventListener('click', () => rb.classList.remove('on')); });
 let tid = '';
@@ -354,19 +361,19 @@ const LANG = { fusha: 'فصحى', simple: 'فصحى مبسطة', egy: 'مصري�
 function renderTpl() {
   if (!tv.classList.contains('on')) return;
   if (!S.me) { tv.innerHTML = loginHtml('قوالب البرامج والمحطات محفوظة للفريق. سجّل الدخول.', 'tpl_'); tv.onclick = e => { const b = e.target.closest('[data-a="login"]'); if (b) { e.preventDefault(); act('login', b); } }; return; }
-  const L = S.boot.tpls; let t = L.find(x => x.id === tid) || L[0]; if (t) tid = t.id;
+  const L = S.boot.tpls; if (!tid && S.boot.tplSel) tid = S.boot.tplSel; let t = L.find(x => x.id === tid) || L[0]; if (t) tid = t.id;
   const ed = can('templates'), ap = can('approve'); const dis = ed ? '' : 'disabled';
   const ex = (t && t.extra) || {};
-  tv.innerHTML = `<div class="panel"><h2 class="h">قالب البرنامج أو المحطة</h2><p class="sub">اسم المحطة وعبارات التقديم الرسمية تأتي من القالب المعتمد فقط. بدون قالب معتمد تُستخدم افتتاحية محايدة.</p>
-  <div class="row"><select id="t_pick" style="max-width:320px">${L.map(x => `<option value="${x.id}" ${x.id === tid ? 'selected' : ''}>${esc(x.name || 'بدون اسم')} · ${TYPE[x.type]}${x.approved ? ' · معتمد' : ' · غير معتمد'}</option>`).join('') || '<option>لا توجد قوالب</option>'}</select>${ed ? '<button class="btn g s" id="t_new">قالب جديد</button>' : ''}</div></div>
+  tv.innerHTML = `<div class="panel"><h2 class="h">قالب البرنامج أو المحطة</h2><p class="sub">اسم المحطة وعبارات التقديم الرسمية تأتي من القالب المعتمد فقط. بدون قالب معتمد تُستخدم افتتاحية محايدة.</p><p class="dk-note">كل مذيع بيحفظ قوالبه على حسابه، ويقدر يعمل أكتر من كارت للبرنامج ويختار بينهم في أي وقت.</p>
+  <div class="row"><select id="t_pick" style="max-width:320px">${L.map(x => `<option value="${x.id}" ${x.id === tid ? 'selected' : ''}>${esc(x.name || 'بدون اسم')} · ${TYPE[x.type]}${x.owner && S.me && x.owner !== S.me.username ? ' · لـ ' + esc(x.owner) : ''}${x.approved ? ' · معتمد' : ' · غير معتمد'}</option>`).join('') || '<option>لا توجد قوالب</option>'}</select>${ed ? '<button class="btn g s" id="t_new">قالب جديد</button>' : ''}</div></div>
   ${t || ed ? tplForm(t || { type: 'talk', lang: 'fusha', extra: {} }, dis, ap, ex) : ''}`;
   const g = id => tv.querySelector('#' + id);
-  g('t_pick') && (g('t_pick').onchange = e => { tid = e.target.value; renderTpl(); });
+  g('t_pick') && (g('t_pick').onchange = e => { tid = e.target.value; D('tpl.select', { id: tid }).catch(() => {}); renderTpl(); });
   g('t_new') && (g('t_new').onclick = () => { const n = { id: '', name: '', station: '', type: 'talk', audience: '', lang: 'simple', tone: '', intro: '', outro: '', breaks: '', rules: '', extra: {}, approved: false }; S.boot.tpls.push(n); tid = ''; renderTpl(); });
   const ty = g('t_type'); if (ty) ty.onchange = () => { if (ty.value === 'bulletin') g('t_lang').value = 'fusha'; tv.querySelectorAll('[data-ty]').forEach(x => x.style.display = x.dataset.ty.split(',').includes(ty.value) ? '' : 'none'); };
   g('t_save') && (g('t_save').onclick = () => guard(async () => {
     const f = { id: tid, name: g('t_name').value, station: g('t_st').value, type: g('t_type').value, audience: g('t_aud').value, lang: g('t_lang').value, tone: g('t_tone').value, intro: g('t_in').value, outro: g('t_out').value, breaks: g('t_br').value, rules: g('t_rules').value, approved: g('t_ap') ? g('t_ap').checked : false, extra: { minutes: g('t_min').value, guests: g('t_gs').value, callMin: g('t_cm').value, screening: g('t_scr').value } };
-    const r = await D('tpl.save', { tpl: f }); const L2 = S.boot.tpls.filter(x => x.id && x.id !== r.tpl.id); L2.push(r.tpl); S.boot.tpls = L2; tid = r.tpl.id; toast(r.tpl.approved ? 'تم الحفظ والقالب معتمد' : 'تم الحفظ. القالب غير معتمد بعد'); renderTpl();
+    const r = await D('tpl.save', { tpl: f }); const L2 = S.boot.tpls.filter(x => x.id && x.id !== r.tpl.id); L2.push(r.tpl); S.boot.tpls = L2; tid = r.tpl.id; D('tpl.select', { id: tid }).catch(() => {}); toast(r.tpl.approved ? 'تم الحفظ والقالب معتمد' : 'تم الحفظ. القالب غير معتمد بعد'); renderTpl();
   }));
   g('t_del') && (g('t_del').onclick = () => { if (!tid || !confirm('حذف القالب؟')) return; guard(async () => { await D('tpl.delete', { id: tid }); S.boot.tpls = S.boot.tpls.filter(x => x.id !== tid); tid = ''; renderTpl(); }); });
   g('t_build') && (g('t_build').onclick = () => t && t.id && buildFromTpl(t));
