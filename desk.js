@@ -73,20 +73,20 @@ function tabsHtml() {
 let authMode = 'login';
 function loginHtml(why, ns) {
   const u = (ns || '') + 'u', w = (ns || '') + 'p';
-  return `<form class="panel dk-login" data-mode="login" autocomplete="on"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l" for="${u}">اسم المستخدم</label><input id="${u}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${w}">كلمة المرور</label><input id="${w}" name="password" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">دخول</button><button class="btn g s" type="button" data-a="tosignup">حساب جديد</button></div><p class="dk-note">معندكش حساب؟ اضغط "حساب جديد" واعمل واحد في دقيقة. الحساب الجديد بيبقى مذيع ويقدر يعمل قوالبه لوحده.</p></form>`;
+  return `<form class="panel dk-login" data-mode="login" autocomplete="on"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l" for="${u}">اسم المستخدم</label><input id="${u}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${w}">كلمة المرور</label><input id="${w}" name="password" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">دخول</button><button class="btn g s" type="button" data-a="tosignup">اشتراك جديد</button></div><p class="dk-note">معندكش حساب؟ اضغط "اشتراك جديد" واعمل واحد في دقيقة. الحساب الجديد بيبقى مذيع ويقدر يعمل قوالبه لوحده.</p></form>`;
 }
 function signupHtml(why, ns) {
   const a = (ns || '') + 'sn', b2 = (ns || '') + 'su', c = (ns || '') + 'sp';
-  return `<form class="panel dk-login" data-mode="signup" autocomplete="on"><h2 class="h">حساب جديد</h2><p class="sub">${why || 'اعمل حسابك بنفسك، وبعدها تقدر تعمل قوالب برامجك وتستخدم ديسك الأخبار.'}</p><label class="l" for="${a}">اسمك</label><input id="${a}" name="name" type="text" autocomplete="name"><label class="l" style="margin-top:10px" for="${b2}">اسم المستخدم (إنجليزي، 3 أحرف على الأقل)</label><input id="${b2}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${c}">كلمة المرور (8 أحرف أو أكثر)</label><input id="${c}" name="password" type="password" autocomplete="new-password" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px">تأكيد كلمة المرور</label><input name="password2" type="password" autocomplete="new-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">أنشئ الحساب وادخل</button><button class="btn g s" type="button" data-a="tologin">عندي حساب</button></div><p class="dk-note">اسم المستخدم بحروف إنجليزي وأرقام، ومش متكرر. مدير النظام هو اللي يرقّي حد لمدير أو يوقف حساب.</p></form>`;
+  return `<form class="panel dk-login" data-mode="signup" autocomplete="on"><h2 class="h">اشتراك جديد</h2><p class="sub">${why || 'اعمل حسابك بنفسك، وبعدها تقدر تعمل قوالب برامجك وتستخدم ديسك الأخبار.'}</p><label class="l" for="${a}">اسمك</label><input id="${a}" name="name" type="text" autocomplete="name"><label class="l" style="margin-top:10px" for="${b2}">اسم المستخدم (إنجليزي، 3 أحرف على الأقل)</label><input id="${b2}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${c}">كلمة المرور (8 أحرف أو أكثر)</label><input id="${c}" name="password" type="password" autocomplete="new-password" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px">تأكيد كلمة المرور</label><input name="password2" type="password" autocomplete="new-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">اشترك وابدأ</button><button class="btn g s" type="button" data-a="tologin">عندي حساب</button></div><p class="dk-note">اسم المستخدم بحروف إنجليزي وأرقام، ومش متكرر. مدير النظام هو اللي يرقّي حد لمدير أو يوقف حساب.</p></form>`;
 }
 
 function render() {
   const paneOld = S.tab === 'old'; old.style.display = paneOld ? '' : 'none';
-  if (!S.me) { root.innerHTML = tabsHtml() + (paneOld ? '' : (authMode === 'signup' ? signupHtml() : loginHtml())); bindTabs(); renderTpl(); return; }
+  if (!S.me) { root.innerHTML = tabsHtml() + (paneOld ? '' : (authMode === 'signup' ? signupHtml() : loginHtml())); bindTabs(); renderTpl(); renderAuth(); return; }
   if (S.tab === 'acct' && can('users') && !S.usersLoaded) { S.usersLoaded = 1; loadUsers(); }
   let h = tabsHtml();
   if (S.tab === 'cards') h += cardsHtml(); else if (S.tab === 'items') h += itemsHtml(); else if (S.tab === 'pres') h += presHtml(); else if (S.tab === 'acct') h += acctHtml();
-  root.innerHTML = h; bindTabs(); if (S.tab === 'pres') markShown(); renderTpl();
+  root.innerHTML = h; bindTabs(); if (S.tab === 'pres') markShown(); renderTpl(); renderAuth();
 }
 function bindTabs() {
   root.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { S.tab = b.dataset.t; if ((S.tab === 'items' || S.tab === 'pres') && S.me) refresh().then(render); if (S.tab === 'acct' && can('users')) loadUsers(); render(); });
@@ -254,8 +254,8 @@ function acctHtml() {
 // ---------- actions ----------
 async function act(a, el) {
   const id = el && el.dataset.id;
-  if (a === 'tosignup') { authMode = 'signup'; render(); renderTpl(); return; }
-  if (a === 'tologin') { authMode = 'login'; render(); renderTpl(); return; }
+  if (a === 'tosignup') { authMode = 'signup'; render(); renderTpl(); if (document.getElementById('dk-authov')) openAuth('signup'); return; }
+  if (a === 'tologin') { authMode = 'login'; render(); renderTpl(); if (document.getElementById('dk-authov')) openAuth('login'); return; }
   if (a === 'signup') return guard(async () => {
     const form = (el && el.closest && el.closest('form.dk-login')) || root.querySelector('form.dk-login');
     if (!form) return;
@@ -266,7 +266,7 @@ async function act(a, el) {
     if (password.length < 8) { toast('كلمة المرور 8 أحرف على الأقل', true); return; }
     if (password !== password2) { toast('كلمتا المرور غير متطابقتين', true); return; }
     const r = await D('signup', { name, username, password });
-    localStorage.setItem('dtok', r.token); authMode = 'login'; await boot();
+    localStorage.setItem('dtok', r.token); authMode = 'login'; await boot(); closeAuth(); renderAuth();
     toast('أهلا بيك ' + name + '. حسابك جاهز، تقدر تعمل قالبك من صفحة القالب');
   });
   if (a === 'login') return guard(async () => {
@@ -275,9 +275,9 @@ async function act(a, el) {
     const fu = form.querySelector('[name=username]'), fp = form.querySelector('[name=password]');
     const username = ((fu && fu.value) || '').trim(), password = (fp && fp.value) || '';
     if (!username || !password) { toast('اكتب اسم المستخدم وكلمة المرور', true); if (fu && !username) fu.focus(); else if (fp) fp.focus(); return; }
-    const r = await D('login', { username, password }); localStorage.setItem('dtok', r.token); await boot();
+    const r = await D('login', { username, password }); localStorage.setItem('dtok', r.token); await boot(); closeAuth(); renderAuth();
   });
-  if (a === 'logout') return guard(async () => { await D('logout', {}); localStorage.removeItem('dtok'); S.me = null; S.items = []; render(); });
+  if (a === 'logout') return guard(async () => { await D('logout', {}); localStorage.removeItem('dtok'); S.me = null; S.items = []; closeAuth(); render(); renderAuth(); });
   if (a === 'fetch') return doFetch();
   if (a === 'manual') { S.manual = !S.manual; return render(); }
   if (a === 'manualadd') { const t = $('mn_t').value.trim(), s = $('mn_s').value.trim(); if (!t || !s) return toast('اكتب العنوان والجهة الناشرة', true); const l = $('mn_l').value.trim(); if (l && !/^https?:\/\//i.test(l)) return toast('الرابط لازم يبدأ بـ http', true); const d = $('mn_d').value; const c = { source: s, region: 'eg', title: t, summary: $('mn_x').value.trim(), link: l, iso: d ? new Date(d).toISOString() : '', manual: true }; S.cards.unshift(c); S.clusters = cluster(S.cards); const cl = S.clusters.find(x => x.members.includes(c)); if (cl) S.sel.add(cl.id); S.manual = false; return render(); }
@@ -361,6 +361,23 @@ if (_railStudio) _railStudio.addEventListener('click', () => {
   if (!S.me) return;
   refresh().then(() => { try { draw(); } catch {} }).catch(() => {});
 });
+
+// ---------- header login entry ----------
+const hdrSlot = document.getElementById('authslot');
+function renderAuth() {
+  if (!hdrSlot) return;
+  if (S.me) hdrSlot.innerHTML = '<span class="dk-hw">' + esc(S.me.name) + ' · ' + esc(S.me.roleLabel) + '</span><button class="dk-hb" data-a="hlogout">خروج</button>';
+  else hdrSlot.innerHTML = '<button class="dk-hb" data-a="hlogin">تسجيل دخول</button><button class="dk-hb g" data-a="hsignup">اشتراك جديد</button>';
+}
+function closeAuth() { const o = document.getElementById('dk-authov'); if (o) o.remove(); }
+function openAuth(mode) {
+  closeAuth(); authMode = mode || 'login';
+  const ov = document.createElement('div'); ov.id = 'dk-authov'; ov.className = 'aiov';
+  ov.innerHTML = '<div class="aimod" style="max-width:470px;padding:14px">' + (authMode === 'signup' ? signupHtml() : loginHtml()) + '</div>';
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov) { closeAuth(); return; } const b = e.target.closest('[data-a]'); if (b) { e.preventDefault(); act(b.dataset.a, b); } });
+}
+if (hdrSlot) hdrSlot.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; if (a === 'hlogin') return openAuth('login'); if (a === 'hsignup') return openAuth('signup'); if (a === 'hlogout') return act('logout', b); });
 
 // ---------- templates ----------
 const tv = document.createElement('section'); tv.className = 'view'; tv.id = 'v-tpl'; sec_.parentNode.appendChild(tv);
