@@ -110,7 +110,7 @@ export async function deskApi(req, b, ip) {
       for (let i = 1; i < t.length; i += 2) { const x = J(t[i]); if (x && (u.role === 'admin' || !x.owner || x.owner === u.username)) tpls.push(x); }
       tpls.sort((a, b) => (a.owner === u.username ? 0 : 1) - (b.owner === u.username ? 0 : 1) || (a.created || 0) - (b.created || 0));
       const tplSel = await kv('GET', 'tsel:' + u.username);
-      return { user: pub(u, perms), perms, roles: ROLES, acts: ACTS, feeds: FEED_NAMES, sources: Array.isArray(src) ? src : FEED_NAMES, tpls, tplSel: tplSel || '' };
+      return { user: pub(u, perms), perms, roles: ROLES, acts: ACTS, feeds: FEED_NAMES, sources: Array.isArray(src) ? src : FEED_NAMES, gov: (await kv('GET', 'gov')) || 'الوادي الجديد', tpls, tplSel: tplSel || '' };
     }
     case 'logout': { const t = String(req.headers['x-session'] || ''); await kv('DEL', 's:' + t); return { ok: true }; }
     case 'changepw': {
@@ -145,6 +145,7 @@ export async function deskApi(req, b, ip) {
       need(perms, u, 'users'); const o = {}; for (const r of Object.keys(ROLES)) o[r] = r === 'admin' ? Object.keys(ACTS) : (Array.isArray(b.perms?.[r]) ? b.perms[r].filter(a => ACTS[a]) : DEF[r]);
       await kv('SET', 'perms', JSON.stringify(o)); return { perms: await getPerms() };
     }
+    case 'gov.set': { need(perms, u, 'sources'); const g = strip(b.gov, 40).trim() || 'الوادي الجديد'; await kv('SET', 'gov', g); return { gov: g }; }
     case 'sources.set': { need(perms, u, 'sources'); const a = (Array.isArray(b.sources) ? b.sources : []).filter(n => FEED_NAMES.includes(n)); await kv('SET', 'sources', JSON.stringify(a)); return { sources: a }; }
     case 'tpl.save': {
       need(perms, u, 'templates'); const t = b.tpl || {}; const id = /^[a-z0-9]{4,20}$/.test(t.id || '') ? t.id : crypto.randomBytes(5).toString('hex');
