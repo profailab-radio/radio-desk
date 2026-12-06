@@ -66,7 +66,7 @@ const root = document.createElement('div'); root.id = 'dk'; sec_.append(root, ol
 function tabsHtml() {
   const rv = S.items.filter(i => i.status === 'review').length;
   const T = [['cards', 'بطاقات الأخبار'], ['items', 'التحرير والمراجعة' + (rv && can('approve') ? `<span class="dk-b">${rv}</span>` : '')], ['pres', 'شاشة المذيع']];
-  if (S.me) T.push(['acct', can('users') || can('sources') ? 'لوحة التحكم' : 'حسابي']);
+  if (S.me) T.push(['acct', can('users') ? 'لوحة التحكم' : 'حسابي']);
   T.push(['old', 'نشرة سريعة (بدون مراجعة)']);
   return `<div class="dk-tabs">${T.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}<span class="sp"></span>${S.me ? `<span class="dk-who">${esc(S.me.name)} · ${esc(S.me.roleLabel)}</span><button data-a="logout">خروج</button>` : ''}</div>`;
 }
