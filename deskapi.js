@@ -100,6 +100,25 @@ export async function sessionUser(req) {
 }
 
 const strip = (s, n) => String(s ?? '').slice(0, n);
+
+// فلتر الأخبار: قاعدة تحريرية. النشرة قومية/سياسية/اقتصادية/أمنية/صحة عامة/طقس/رياضة.
+// بيتشال: أخبار المشاهير والفنانين الشخصية، الاختبارات والفيروسي، الترفيه والموضة والوصفات، والحوادث الطريفة.
+const DROP_LIFE = /طريقة تحضير|وصفات|أكلات|أطباق|مطبخ|ديكور|مكياج|رجيم|تخسيس|توقعات الأبراج|حظك اليوم|برجك|اختبار بصري|ما تراه أولا|اختبار الشخصية|يكشف إذا كنت|هل تحب|علاقة عاطفية|التعبير عن الحب|تفسيرات محتملة|لماذا يجد|نصائح لل|الطريقة الصحيحة|تبييض|تنظيف المنزل|ترند|تيك توك|إنستجرام|سيلفي|ميمز|أغرب|لن تتوقع|يثير جدلا|أثار جدلا|السوشيال ميديا|فستان|قصة شعر|شوز|كوكيز|أزياء|موضة|recipe|horoscope|quiz|celebrity|viral|fashion|makeup|diet|weight loss|dating advice|i found peace|stars reveal/i;
+const DROP_CELEB = /فنان|مطرب|ممثل|موسيقار|عازف|راقصة|راقص|مغني|بلوجر|مؤثر|نجم السينما|نجمة السينما|نجم الغناء|النجم العالمي|نجوم الفن/i;
+const CELEB_EXEMPT = /الممثل الدائم|الممثل التجاري|الممثل المقيم|الممثل الخاص|ممثل الأمم المتحدة|ممثل الاتحاد|ممثل الحكومة|ممثلي|ممثلو/;
+export function newsOk(c) {
+  const t = String((c && c.title) || '') + ' ' + String((c && c.summary) || '');
+  if (!t.trim()) return false;
+  if (DROP_LIFE.test(t)) return false;
+  if (DROP_CELEB.test(t) && !CELEB_EXEMPT.test(t)) return false;
+  return true;
+}
+export function filterNews(list) {
+  const arr = Array.isArray(list) ? list : [];
+  const keep = arr.filter(newsOk);
+  return { keep, dropped: arr.length - keep.length, thin: keep.length < 5 };
+}
+
 function cleanSources(a) {
   return (Array.isArray(a) ? a : []).slice(0, 8).map(s => ({ source: strip(s.source, 80), title: strip(s.title, 300), link: /^https?:\/\//i.test(s.link || '') ? strip(s.link, 600) : '', iso: strip(s.iso, 40), manual: !!s.manual, demo: !!s.demo })).filter(s => s.source);
 }
