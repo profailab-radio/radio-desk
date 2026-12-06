@@ -87,8 +87,8 @@ async function openrouterPool() {
 const orWeak = m => /:free|lite|mini|small|nano/i.test(String(m || ''));
 async function openrouterCall(prompt, temperature, json, kk) {
   const model = kk.model || ORMODEL;
-  const go = withJson => {
-    const body = { model, messages: [{ role: 'user', content: prompt }], temperature, max_tokens: +(process.env.OPENROUTER_MAX_TOKENS || 6000) };
+  const go = (withJson, mt) => {
+    const body = { model, messages: [{ role: 'user', content: prompt }], temperature, max_tokens: mt || +(process.env.OPENROUTER_MAX_TOKENS || 6000) };
     if (json && withJson) body.response_format = { type: 'json_object' };
     return fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -99,6 +99,10 @@ async function openrouterCall(prompt, temperature, json, kk) {
   };
   let r = await go(true);
   let j = await r.json();
+  if (!r.ok && r.status === 402) {
+    const afford = +(String(j.error?.message || '').match(/afford (\d+)/i) || [])[1];
+    if (afford > 700) { r = await go(true, Math.max(600, afford - 250)); j = await r.json(); }
+  }
   if (!r.ok && r.status === 400 && json) { r = await go(false); j = await r.json(); }
   if (r.ok) { if (kk.id !== 'env') kvLast(kk.label); return { ok: true, text: j.choices?.[0]?.message?.content || '', model }; }
   const raw = String(j.error?.message || r.status);
