@@ -223,7 +223,7 @@ async function makeBulletin() {
     const a = await twice(Object.assign({ stage: 'headlines' }, base));
     const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, open: d.open, close: d.close, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, cat: h.cat || 0, text: '' })) }));
     if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
-    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
+    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: a.warn || '', done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
     render();
     for (const d of docs) {
       for (let i = 0; i < d.items.length; i += 4) {
