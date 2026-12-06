@@ -236,42 +236,43 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         const SK = ['الأهلي', 'الزمالك', 'مباراة', 'الدوري', 'منتخب', 'كرة القدم', 'رياضة', 'لاعب', 'بطولة', 'أولمبياد', 'ميدالية', 'بيراميدز'];
         const isW = c => WK.some(k => (c.title + ' ' + c.summary).includes(k));
         const isS = c => SK.some(k => (c.title + ' ' + c.summary).includes(k));
-        const wCards = all.filter(c => isW(c) && !isS(c));
-        const sCards = all.filter(c => isS(c));
-        const main = all.filter(c => { if (wMode !== 'inline' && isW(c) && !isS(c)) return false; if (sMode !== 'inline' && isS(c)) return false; return true; });
+        const latin = t => /[A-Za-z]{2,}/.test(String(t || ''));
+        const catOf = (h, cards) => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov) || /محافظة|مركز |الوحدة المحلية/.test(t)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; return 0; };
+        const fb = (cards, n) => { const c = cards.find(x => x.n === n); return c && c.summary ? c.summary : (c ? c.title : ''); };
         const expandOne = async (cards, h) => {
           const c = cards.find(x => x.n === h.n);
-          const pB = 'أنت محرر أخبار في الإذاعة المصرية. اكتب الخبر المفصل التالي بنفس أسلوب النموذج: من جملتين إلى خمس جمل، فصحى إذاعية رسمية، أفعال ماضية، جمل متصلة طويلة، وإسناد للمسؤول باسمه ولقبه الكامل وجهة التصريح إن وردا في المصدر، بدون تعداد وبدون تحليل وبدون رأي وبدون إيموجي. لا تختلق أي اسم أو رقم أو تصريح غير موجود في المصدر، ولو التفاصيل قليلة اكتب أقل. ابدأ النص مباشرة بدون علامة # وبدون عنوان.\n\nالنموذج للأسلوب فقط:\n' + STYLE.split('\n').filter(l => l.charAt(0) === '#').slice(0, 2).join('\n\n') + '\n\nالعنوان: ' + h.line + '\nالمصدر: [' + (c ? c.source : '') + '] ' + (c ? c.title : '') + (c && c.summary ? ' — ' + c.summary : '');
+          const pB = 'أنت محرر أخبار في الإذاعة المصرية. اكتب الخبر المفصل التالي بنفس أسلوب النموذج: من جملتين إلى خمس جمل، فصحى إذاعية رسمية، أفعال ماضية، جمل متصلة طويلة، وإسناد للمسؤول باسمه ولقبه الكامل وجهة التصريح إن وردا في المصدر، بدون تعداد وبدون تحليل وبدون رأي وبدون إيموجي، وبالعربية فقط بدون أي حروف أجنبية. لا تختلق أي اسم أو رقم أو تصريح غير موجود في المصدر، ولو التفاصيل قليلة اكتب أقل. ابدأ النص مباشرة بدون علامة # وبدون عنوان.\n\nالنموذج للأسلوب فقط:\n' + STYLE.split('\n').filter(l => l.charAt(0) === '#').slice(0, 2).join('\n\n') + '\n\nالعنوان: ' + h.line + '\nالمصدر: [' + (c ? c.source : '') + '] ' + (c ? c.title : '') + (c && c.summary ? ' — ' + c.summary : '');
           const t = await gemini(pB, 0.5).catch(() => '');
           return { n: h.n, text: String(t || '').replace(/^#+\s*/, '').trim() };
         };
-        const buildDoc = async (cards, title) => {
-          const list = cards.map(c => `${c.n}) [${c.source}] ${c.title}${c.summary ? ' — ' + c.summary : ''}`).join('\n');
-          const pA = 'أنت محرر أخبار في إذاعة مصرية. المطلوب: ' + kindTxt + '. اقرأ الأخبار المتاحة واكتب قائمة عناوين ' + title + ' بأسلوب النموذج التالي تماما: عنوان إذاعي قصير في سطر واحد لكل خبر، بدون ترقيم وبدون نقاط، جملة خبرية واحدة. رتب العناوين: أخبار الرئاسة والسياسة والوطنية أولا، ثم أخبار الوزارات والاقتصاد والعمل، ثم أخبار الرياضة، ثم أخبار الطقس، ثم أخبار محافظة ' + gov + ' المحلية في الآخر مرتبة مركزا بمركز. استخدم فقط المعلومات الموجودة في الأخبار، ولا تختلق اسما ولا رقما، واحذف أي خبر غير صالح للبث.\n\nالنموذج للأسلوب فقط:\n' + STYLE + '\n\nالأخبار المتاحة:\n' + list + '\n\nأعد JSON فقط بهذا الشكل: {"headlines":[{"n":رقم الخبر,"line":"العنوان"}]}';
+        if (b.stage === 'expand') {
+          const hs = (Array.isArray(b.headlines) ? b.headlines : []).slice(0, 4).map(h => ({ n: +h.n, line: String(h.line || '').slice(0, 300) })).filter(h => all.some(c => c.n === h.n));
+          if (!hs.length) return send(res, 400, { error: 'لا توجد عناوين للتفصيل' });
+          let exp = await Promise.all(hs.map(h => expandOne(all, h)));
+          const bad = e => !e.text || latin(e.text);
+          const miss = exp.filter(bad);
+          if (miss.length) { const again = await Promise.all(miss.map(e => expandOne(all, hs.find(h => h.n === e.n)))); const am = new Map(again.map(a => [a.n, a.text])); exp = exp.map(e => bad(e) ? { n: e.n, text: (am.get(e.n) && !latin(am.get(e.n))) ? am.get(e.n) : fb(all, e.n) } : e); }
+          return send(res, 200, { stage: 'expand', blocks: exp.map(e => ({ n: e.n, text: e.text })) });
+        }
+        const wCards = all.filter(c => isW(c) && !isS(c));
+        const sCards = all.filter(c => isS(c));
+        const main = all.filter(c => { if (wMode !== 'inline' && isW(c) && !isS(c)) return false; if (sMode !== 'inline' && isS(c)) return false; return true; });
+        const docsIn = [{ key: 'main', title: 'الفترة الإخبارية', cards: main.length ? main : all }];
+        if (wMode === 'separate' && wCards.length) docsIn.push({ key: 'weather', title: 'نشرة الطقس', cards: wCards });
+        if (sMode === 'separate' && sCards.length) docsIn.push({ key: 'sports', title: 'نشرة الرياضة', cards: sCards });
+        const docs = [];
+        for (const d of docsIn) {
+          const list = d.cards.map(c => `${c.n}) [${c.source}] ${c.title}${c.summary ? ' — ' + c.summary : ''}`).join('\n');
+          const pA = 'أنت محرر أخبار في إذاعة مصرية. المطلوب: ' + kindTxt + '. اقرأ الأخبار المتاحة واكتب قائمة عناوين ' + d.title + ' بأسلوب النموذج التالي تماما: عنوان إذاعي قصير في سطر واحد لكل خبر، بدون ترقيم وبدون نقاط، جملة خبرية واحدة، وبالعربية فقط. رتب العناوين: أخبار الرئاسة والسياسة والوطنية أولا، ثم أخبار الوزارات والاقتصاد والعمل، ثم أخبار الرياضة، ثم أخبار الطقس، ثم أخبار محافظة ' + gov + ' المحلية في الآخر مرتبة مركزا بمركز. استخدم فقط المعلومات الموجودة في الأخبار، ولا تختلق اسما ولا رقما، واحذف أي خبر غير صالح للبث.\n\nالنموذج للأسلوب فقط:\n' + STYLE + '\n\nالأخبار المتاحة:\n' + list + '\n\nأعد JSON فقط بهذا الشكل: {"headlines":[{"n":رقم الخبر,"line":"العنوان"}]}';
           let hs = [];
-          try { const o = JSON.parse((await gemini(pA, 0.4, true)).replace(/^```json|```$/g, '').trim()); hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: String(h.line).trim() })).filter(h => cards.some(c => c.n === h.n)); } catch { hs = []; }
-          if (!hs.length) hs = cards.map(c => ({ n: c.n, line: c.title }));
+          try { const o = JSON.parse((await gemini(pA, 0.4, true)).replace(/^```json|```$/g, '').trim()); hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: String(h.line).trim() })).filter(h => d.cards.some(c => c.n === h.n) && !latin(h.line)); } catch { hs = []; }
+          if (!hs.length) hs = d.cards.filter(c => !latin(c.title)).map(c => ({ n: c.n, line: c.title }));
           hs = hs.slice(0, 8);
-          const catOf = h => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov) || /محافظة|مركز |الوحدة المحلية/.test(t)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; return 0; };
-          hs = hs.map((h, i) => ({ h, i, r: catOf(h) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.h);
-          let exp = [];
-          for (let i = 0; i < hs.length; i += 6) { exp.push(...await Promise.all(hs.slice(i, i + 6).map(h => expandOne(cards, h)))); }
-          const bad = e => /[A-Za-z]{2,}/.test(e.text);
-          const miss = exp.filter(e => !e.text || bad(e));
-          if (miss.length) { const again = await Promise.all(miss.map(e => expandOne(cards, hs.find(h => h.n === e.n)))); const am = new Map(again.map(a => [a.n, a.text])); exp = exp.map(e => (e.text && !bad(e)) ? e : { n: e.n, text: am.get(e.n) || '' }); }
-          const fb = n => { const c = cards.find(x => x.n === n); return c && c.summary ? c.summary : (c ? c.title : ''); };
-          const got = new Map(exp.map(e => [e.n, e.text]));
-          const head = (title === 'الفترة الإخبارية' ? 'الفترة الإخبارية الأولي' : title) + '\n' + dateLine + '\nإعداد ' + who;
-          hs = hs.filter(h => !/[A-Za-z]{4,}/.test(h.line));
-          const lines = hs.map(h => h.line);
-          const blocks = hs.map(h => '#' + (got.get(h.n) || fb(h.n) || h.line));
-          return { text: head + '\n\n' + lines.join('\n\n') + '\n\n' + blocks.join('\n\n'), head, lines, blocks, used: hs.map(h => h.n), warn: exp.filter(e => !e.text).map(e => 'تعذر تفصيل خبر رقم ' + e.n) };
-        };
-        const doc = await buildDoc(main.length ? main : all, 'الفترة الإخبارية');
-        const extra = [];
-        if (wMode === 'separate' && wCards.length) { const d = await buildDoc(wCards, 'نشرة الطقس'); extra.push({ kind: 'weather', title: 'نشرة الطقس', text: d.text }); }
-        if (sMode === 'separate' && sCards.length) { const d = await buildDoc(sCards, 'نشرة الرياضة'); extra.push({ kind: 'sports', title: 'نشرة الرياضة', text: d.text }); }
-        return send(res, 200, Object.assign({}, doc, { kind, dateLine, extra, weatherCards: wCards.length, sportsCards: sCards.length }));
+          hs = hs.map((h, i) => ({ h, i, r: catOf(h, d.cards) })).sort((a, b2) => a.r - b2.r || a.i - b2.i).map(x => x.h);
+          const head = (d.key === 'main' ? 'الفترة الإخبارية الأولي' : d.title) + '\n' + dateLine + '\nإعداد ' + who;
+          docs.push({ key: d.key, title: d.title, head, headlines: hs });
+        }
+        return send(res, 200, { stage: 'headlines', kind, dateLine, docs, weatherCards: wCards.length, sportsCards: sCards.length });
       }
       if (url.pathname === '/api/news' && b.mode === 'compose') {
         const cs = (Array.isArray(b.cards) ? b.cards : []).slice(0, 15).map((c, n) => ({ n: n + 1, ref: c.ref, source: String(c.source || '').slice(0, 80), title: String(c.title || '').slice(0, 300), summary: String(c.summary || '').slice(0, 500) }));
