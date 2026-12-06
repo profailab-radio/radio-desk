@@ -251,16 +251,18 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           let hs = [];
           try { const o = JSON.parse((await gemini(pA, 0.4, true)).replace(/^```json|```$/g, '').trim()); hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: String(h.line).trim() })).filter(h => cards.some(c => c.n === h.n)); } catch { hs = []; }
           if (!hs.length) hs = cards.map(c => ({ n: c.n, line: c.title }));
-          hs = hs.slice(0, 14);
+          hs = hs.slice(0, 8);
           const catOf = h => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov) || /محافظة|مركز |الوحدة المحلية/.test(t)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; return 0; };
           hs = hs.map((h, i) => ({ h, i, r: catOf(h) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.h);
           let exp = [];
           for (let i = 0; i < hs.length; i += 6) { exp.push(...await Promise.all(hs.slice(i, i + 6).map(h => expandOne(cards, h)))); }
-          const miss = exp.filter(e => !e.text);
-          if (miss.length) { const again = await Promise.all(miss.map(e => expandOne(cards, hs.find(h => h.n === e.n)))); const am = new Map(again.map(a => [a.n, a.text])); exp = exp.map(e => e.text ? e : { n: e.n, text: am.get(e.n) || '' }); }
+          const bad = e => /[A-Za-z]{2,}/.test(e.text);
+          const miss = exp.filter(e => !e.text || bad(e));
+          if (miss.length) { const again = await Promise.all(miss.map(e => expandOne(cards, hs.find(h => h.n === e.n)))); const am = new Map(again.map(a => [a.n, a.text])); exp = exp.map(e => (e.text && !bad(e)) ? e : { n: e.n, text: am.get(e.n) || '' }); }
           const fb = n => { const c = cards.find(x => x.n === n); return c && c.summary ? c.summary : (c ? c.title : ''); };
           const got = new Map(exp.map(e => [e.n, e.text]));
           const head = (title === 'الفترة الإخبارية' ? 'الفترة الإخبارية الأولي' : title) + '\n' + dateLine + '\nإعداد ' + who;
+          hs = hs.filter(h => !/[A-Za-z]{4,}/.test(h.line));
           const lines = hs.map(h => h.line);
           const blocks = hs.map(h => '#' + (got.get(h.n) || fb(h.n) || h.line));
           return { text: head + '\n\n' + lines.join('\n\n') + '\n\n' + blocks.join('\n\n'), head, lines, blocks, used: hs.map(h => h.n), warn: exp.filter(e => !e.text).map(e => 'تعذر تفصيل خبر رقم ' + e.n) };
