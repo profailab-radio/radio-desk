@@ -465,6 +465,14 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
             fellBack = true;
           }
           if (fellBack) HEAD_FELL_BACK = true;
+          const have = new Set(hs.map(h => h.n));
+          d.cards.filter(c => !have.has(c.n) && !latin(c.title)).forEach(c => {
+            const src = clean(String(c.body || c.summary || c.title));
+            const first = src.split(/[.؟!]/)[0].trim().split(' ').slice(0, 14).join(' ');
+            let line = clean(first.length > 24 ? first : c.title);
+            if (CLICK.test(line)) line = line.replace(/[؟?…]+/g, ' ').replace(/^(كيف|لماذا|هل|ماذا)\s+/, '').trim();
+            hs.push({ n: c.n, line });
+          });
           hs = hs.slice(0, 8);
           hs = hs.map((h, i) => ({ h, i, r: catOf(h, d.cards) })).sort((a, b2) => a.r - b2.r || a.i - b2.i).map(x => x.h);
           const head = (d.key === 'main' ? 'الفترة الإخبارية الأولي' : d.title) + '\n' + dateLine + '\nإعداد ' + who;
