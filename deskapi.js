@@ -186,6 +186,16 @@ export async function deskApi(req, b, ip) {
       it.lastEditor = u.name; it.lastEditorUser = u.username;
       await putItem(it); return { item: it };
     }
+    case 'bulletin.approve': {
+      need(perms, u, 'approve'); const f = b.f || {}; const text = strip(f.text, 14000);
+      if (!strip(f.title, 200).trim() || !text.trim()) bad('النشرة فاضية');
+      const attr = strip(f.attr, 300); const srcs = cleanSources(f.sources);
+      const it = { id: crypto.randomBytes(5).toString('hex'), title: strip(f.title, 200), text, attr, kind: 'press', verify: 'unverified', sensitive: false, sources: srcs, warn: [], headline: false, bulletin: true, status: 'approved', ver: 1, comments: [], log: [], edits: 0, returns: 0, createdAt: now, createdBy: u.name, order: now, rev: 0, lastEditor: u.name, lastEditorUser: u.username };
+      log(it, u, 'إنشاء النشرة كاملة');
+      it.approved = { title: it.title, text: it.text, attr: it.attr, kind: it.kind, sources: it.sources, verify: it.verify, sensitive: false, ver: 1, by: u.name, byUser: u.username, at: now, shownTo: [] };
+      log(it, u, 'اعتماد النشرة كاملة بخطوة واحدة (مراجعة النشرة كاملة)');
+      await putItem(it); return { item: it };
+    }
     case 'item.submit': {
       need(perms, u, 'submit'); const it = await getItem(b.id); if (!it) bad('الخبر غير موجود', 404);
       if (it.status !== 'draft') bad('الخبر ليس مسودة');
