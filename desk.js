@@ -355,7 +355,8 @@ document.querySelectorAll('.rail button').forEach(b => { if (b !== pnb) b.addEve
 rb.onclick = () => { document.querySelectorAll('.rail button').forEach(x => x.classList.toggle('on', x === rb)); document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-tpl')); renderTpl(); };
 document.querySelectorAll('.rail button').forEach(b => { if (b !== rb) b.addEventListener('click', () => rb.classList.remove('on')); });
 let tid = '';
-const activeTpl = () => (S.boot && S.boot.tpls || []).find(t => t.id === tid) || (S.boot && S.boot.tpls.find(t => t.approved)) || null;
+const usable = t => !!t && (t.approved || (S.me && t.owner === S.me.username));
+const activeTpl = () => { const L = (S.boot && S.boot.tpls) || []; return L.find(t => t.id === tid && usable(t)) || L.find(t => usable(t)) || null; };
 const TYPE = { open: 'فترة مفتوحة', talk: 'برنامج حواري', bulletin: 'نشرة', phone: 'مداخلة هاتفية' };
 const LANG = { fusha: 'فصحى', simple: 'فصحى مبسطة', egy: 'مصرية' };
 function renderTpl() {
@@ -387,11 +388,11 @@ function tplForm(t, dis, ap, ex) {
   <label class="l" style="margin-top:10px">الخاتمة</label><textarea id="t_out" style="min-height:70px" ${dis}>${esc(t.outro)}</textarea>
   <label class="l" style="margin-top:10px">الفواصل الثابتة (كل سطر: الاسم | الدقائق | كيو)</label><textarea id="t_br" style="min-height:70px" ${dis}>${esc(t.breaks)}</textarea>
   <label class="l" style="margin-top:10px">قواعد كتابة الأسماء والأرقام</label><textarea id="t_rules" style="min-height:70px" ${dis}>${esc(t.rules)}</textarea>
-  ${ap ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="t_ap" type="checkbox" ${t.approved ? 'checked' : ''} style="width:18px;height:18px">قالب معتمد من الفريق</label>` : `<p class="dk-note">حالة القالب: ${t.approved ? 'معتمد' : 'غير معتمد. يعتمده المراجع أو رئيس التحرير'}.</p>`}
+  ${ap ? `<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="t_ap" type="checkbox" ${t.approved ? 'checked' : ''} style="width:18px;height:18px">قالب معتمد من الفريق</label>` : `<p class="dk-note">${t.approved ? 'حالة القالب: معتمد من الفريق.' : (t.owner && S.me && t.owner === S.me.username ? 'قالبك الشخصي، متاح لك فورا. لو عايز الفريق كله يستخدمه، خليه يعتمده المراجع.' : 'غير معتمد. يعتمده المراجع أو رئيس التحرير.')}</p>`}
   <div class="row" style="margin-top:12px">${dis ? '' : '<button class="btn" id="t_save">حفظ القالب</button><button class="btn g" id="t_del">حذف</button>'}<button class="btn s" id="t_build">ابنِ حلقة من القالب</button><button class="btn g s" id="t_use">استخدمه في إعداد الحلقة بالذكاء</button></div></div>`;
 }
 function buildFromTpl(t) {
-  const ok = t.approved; const rep = s => String(s || '').replace(/\{المحطة\}/g, ok ? t.station : '').replace(/\{البرنامج\}/g, ok ? t.name : '');
+  const ok = t.approved || (S.me && t.owner === S.me.username); const rep = s => String(s || '').replace(/\{المحطة\}/g, ok ? t.station : '').replace(/\{البرنامج\}/g, ok ? t.name : '');
   const intro = ok && t.intro.trim() ? rep(t.intro) : 'أهلا بكم.';
   const segs = [{ type: 'intro', title: 'الافتتاحية' + (ok ? '' : ' (محايدة، لا يوجد قالب معتمد)'), min: 1, script: intro, cue: '', mp: '' }];
   const brk = (t.breaks || '').split('\n').map(x => x.trim()).filter(Boolean).map(l => { const [n, m, c] = l.split('|').map(x => x.trim()); return { type: 'break', title: n || 'فاصل', min: +m || 1, script: '', cue: c || '', mp: '' }; });
