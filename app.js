@@ -202,7 +202,28 @@ async function toMono16k(file) {
   const off = new OfflineAudioContext(1, Math.ceil(d.duration * SR), SR); const src = off.createBufferSource(); src.buffer = d; src.connect(off.destination); src.start();
   return (await off.startRendering()).getChannelData(0);
 }
+function aiConsent() {
+  return new Promise(res => {
+    try { if (sessionStorage.getItem('aiAudioAck') === '1') return res(true); } catch {}
+    const ov = document.createElement('div'); ov.className = 'aiov';
+    ov.innerHTML = '<div class="aimod" role="dialog" aria-modal="true">'
+      + '<h3>تحذير قبل إرسال الصوت للذكاء الاصطناعي</h3>'
+      + '<p>الملف اللي هترفعه بيتبعت لخدمة <b>Gemini المجانية</b> عشان يتفرغ ويتحلل. في النسخ المجانية المحتوى ممكن تُراجعه فرق بشرية عند جوجل، ومش مضمون إنه يتحفظ سرا.</p>'
+      + '<ul><li>متحملش تسجيل حقيقي لمقابلة مع ضيف.</li><li>متحملش ملاحظات خاصة ولا صوت داخلي للفريق.</li><li>ارفع صوتا من إنتاجك أنت، أو صوتا متاحا للعامة، أو صوتا صناعيا للتجربة.</li></ul>'
+      + '<label class="aick"><input type="checkbox" id="aickb"><span>فاهم، والصوت اللي هرفعه مش سري ومفيهوش بيانات حد.</span></label>'
+      + '<div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn g s" id="ainc">إلغاء</button><button class="btn" id="aiok" disabled>أرسل للتحليل</button></div>'
+      + '</div>';
+    document.body.appendChild(ov);
+    const done = v => { ov.remove(); res(v); };
+    const ok = ov.querySelector('#aiok');
+    ov.querySelector('#aickb').onchange = e => { ok.disabled = !e.target.checked; };
+    ov.querySelector('#ainc').onclick = () => done(false);
+    ok.onclick = () => { try { sessionStorage.setItem('aiAudioAck', '1'); } catch {} done(true); };
+    ov.onclick = e => { if (e.target === ov) done(false); };
+  });
+}
 $('agoBtn').onclick = e => busy(e.target, async () => {
+  if (!(await aiConsent())) { $('astat').textContent = 'لم يتم الإرسال. لازم توافق على التحذير الأول.'; return; }
   const f = $('afile').files[0]; if (!f) throw new Error('اختار ملف صوتي الأول');
   const st = $('astat'); st.textContent = 'جاري قراءة الملف...'; $('aout').style.display = 'none';
   const pcm = await toMono16k(f); const per = CHUNK * SR, n = Math.ceil(pcm.length / per); const parts = [];
