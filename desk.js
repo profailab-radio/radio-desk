@@ -93,6 +93,7 @@ function bindTabs() {
 }
 root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b, e); });
 root.addEventListener('change', e => { const f = e.target.closest('[data-c]'); if (f) chg(f.dataset.c, f, e); });
+root.addEventListener('change', e => { const f = e.target; if (f && f.dataset && (f.dataset.bt !== undefined || f.dataset.bs)) { bulSync(f); if (f.dataset.bs) render(); } });
 root.addEventListener('input', e => { if (e.target.id === 'cq') { S.f.q = e.target.value; } });
 document.addEventListener('submit', e => { const f = e.target && e.target.closest && e.target.closest('form.dk-login'); if (!f) return; e.preventDefault(); act(f.dataset.mode === 'signup' ? 'signup' : 'login', f); }, true);
 
@@ -168,20 +169,46 @@ function bulDocText(d, gov) {
   return (d.open || '') + '\n\n' + 'عناوين النشرة' + '\n\n' + 'في هذه النشرة:' + '\n\n' + d.items.map(i => i.line).join('\n\n') + '\n\n' + 'الأنباء بالتفصيل' + '\n\n' + body + '\n\n' + (d.close || '');
 }
 function bulHtml() {
-  const b = S.bul;
-  const docs = b.docs || [];
-  const pending = b.total ? Math.max(0, b.total - b.done) : 0;
-  const body = docs.map((d, ix) => {
-    const txt = bulDocText({ open: d.open, close: d.close, items: d.items.map(i => ({ line: i.line, text: i.text || '…', cat: i.cat })) }, b.gov);
-    return `<h3 style="margin:16px 0 6px">${esc(d.title === 'الفترة الإخبارية' ? 'الفترة الإخبارية' : d.title)}</h3><div class="dk-card" style="white-space:pre-wrap;line-height:2;font-size:15px">${esc(txt)}</div>`;
+  const b = S.bul; const docs = b.docs || [];
+  const pending = b.total ? Math.max(0, b.total - b.done) : 0; const busy = pending > 0 && !b.err;
+  const body = docs.map((dd, ix) => {
+    if (dd.text === undefined || busy) dd.text = bulDocText({ open: dd.open, close: dd.close, items: dd.items.map(i => ({ line: i.line, text: i.text || '…', cat: i.cat })) }, b.gov);
+    const stories = dd.items.map((i, j) => `<div class="dk-card"><div class="row" style="gap:8px"><b style="flex:1">${esc(i.line)}</b><button class="btn g s" data-a="bstdel" data-d="${ix}" data-j="${j}">حذف الخبر</button></div><label class="l">العنوان</label><input data-bs="h" data-d="${ix}" data-j="${j}" value="${esc(i.line)}"><label class="l" style="margin-top:6px">تفصيل الخبر</label><textarea data-bs="t" data-d="${ix}" data-j="${j}" style="min-height:80px">${esc(i.text || '')}</textarea></div>`).join('');
+    return `<h3 style="margin:16px 0 6px">${esc(dd.title)}</h3><label class="l">نص النشرة كامل (عدّل فيه مباشرة، وده اللي هيتعتمد)</label><textarea data-bt="${ix}" style="min-height:360px;line-height:2;font-size:15px" ${busy ? 'readonly' : ''}>${esc(dd.text)}</textarea><details style="margin-top:8px"><summary>أخبار النشرة: حذف أو تعديل خبر واحد</summary>${stories}</details>`;
   }).join('');
   return `<div class="panel" style="margin-top:12px"><h2 class="h">النشرة المولدة</h2>
   ${b.msg ? `<p class="dk-note">${esc(b.msg)}</p><div style="height:6px;background:#2a2a2a;border-radius:3px;overflow:hidden;margin-bottom:10px"><div style="height:100%;width:${b.total ? Math.round(b.done * 100 / b.total) : 5}%;background:#f0a500;transition:width .3s"></div></div>` : ''}
-  ${b.err ? `<div class="dk-warn">تعذر توليد النشرة: ${esc(b.err)}</div>` : ''}
+  ${b.err ? `<div class="dk-warn">تعذر توليد النشرة: ${esc(b.err)}</div>` : ''}${b.warn ? `<div class="dk-warn">${esc(b.warn)}</div>` : ''}
   ${body}
-  ${pending && !b.err ? `<p class="dk-note">لسه بيتم كتابة ${pending} خبر…</p>` : ''}
-  <div class="row" style="margin-top:10px">${!b.err && b.total > 0 && !pending ? `<button class="btn" data-a="bulsend">${S.busyMsg === 'bul' ? 'جاري الإرسال...' : 'أرسل للمراجعة'}</button>` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
-  <p class="dk-note">ما بيتنشرش حاجة قبل اعتماد المراجع، زي أي خبر.</p></div>`;
+  ${busy ? `<p class="dk-note">لسه بيتم كتابة ${pending} خبر…</p>` : ''}
+  <div class="row" style="margin-top:10px">${!b.err && b.total > 0 && !busy ? `<button class="btn" data-a="bulappr">${S.busyMsg === 'bulappr' ? 'جاري الاعتماد...' : 'اعتماد النشرة'}</button>${can('rundown') ? '<button class="btn g s" data-a="bulapprrun">اعتماد وإضافة للرن شيت</button>' : ''}` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد (هيستبدل النص)'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
+  <p class="dk-note">بتراجع النشرة كلها مرة واحدة وتعتمدها بزر واحد، من غير إرسال للمراجعة خبر خبر.</p></div>`;
+}
+function bulSync(el) {
+  const b = S.bul; if (!b) return;
+  if (el.dataset.bt !== undefined) { b.docs[+el.dataset.bt].text = el.value; return; }
+  const dd = b.docs[+el.dataset.d], it = dd.items[+el.dataset.j], kind = el.dataset.bs;
+  const old = kind === 'h' ? it.line : it.text, nv = el.value.trim();
+  if (old && dd.text.indexOf(old) >= 0) dd.text = dd.text.split(old).join(nv); else toast('الجزء ده اتعدل في النص الكامل، عدّله هناك', true);
+  if (kind === 'h') it.line = nv; else it.text = nv;
+}
+function bulDelStory(ix, j) {
+  const dd = S.bul.docs[ix], it = dd.items[j]; let t = dd.text;
+  [it.line, it.text].forEach(p => { if (p) { const k = t.indexOf(p); if (k >= 0) t = (t.slice(0, k).replace(/[ \t]*$/, '') + t.slice(k + p.length)).replace(/\n{3,}/g, '\n\n'); } });
+  dd.text = t.trim(); dd.items.splice(j, 1); S.bul.total = Math.max(0, S.bul.total - 1); S.bul.done = Math.max(0, S.bul.done - 1); render();
+}
+async function approveBulletin(toRun) {
+  const b = S.bul; if (!b) return; S.busyMsg = 'bulappr'; render();
+  try {
+    const srcs = b.cards.map(c => ({ source: c.source, title: c.title, iso: '', manual: false })); let last = null;
+    for (let k = 0; k < b.docs.length; k++) { const dd = b.docs[k];
+      const title = (dd.title === 'الفترة الإخبارية' ? 'نشرة أخبار' : dd.title) + ' — ' + (b.dateLine || '');
+      const r = await D('bulletin.approve', { f: { title, text: dd.text, attr: sugAttr('press', srcs), sources: srcs } }); last = r.item; replaceItem(r); }
+    S.bul = null; S.sel.clear(); await refresh(); toast('تم اعتماد النشرة كاملة');
+    if (toRun && last) { S.busyMsg = ''; return addToRundown([S.items.find(x => x.id === last.id) || last]); }
+    S.tab = 'items';
+  } catch (e) { toast(e.message, true); }
+  S.busyMsg = ''; render();
 }
 async function makeBulletin() {
   const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return;
@@ -213,7 +240,7 @@ async function makeBulletin() {
     if (empty === S.bul.total) S.bul.err = 'الخدمة ما رجعتش أي نص. جرّب تاني بعد شوية.';
     else if (empty) S.bul.warn = 'فيه ' + empty + ' خبر من غير تفصيل، هيتكتب بنص المصدر.';
   } catch (e) { S.bul.err = e.message || 'تعذر توليد النشرة'; }
-  S.busyMsg = ''; if (S.bul) S.bul.msg = ''; render();
+  S.busyMsg = ''; if (S.bul) { S.bul.msg = ''; (S.bul.docs || []).forEach(x => { x.items.forEach(i => { if (!i.text) i.text = i.line; }); x.text = undefined; }); } render();
 }
 async function sendBulletin() {
   const b = S.bul; if (!b || !b.docs) return;
@@ -375,7 +402,9 @@ async function act(a, el) {
   if (a === 'manualadd') { const t = $('mn_t').value.trim(), s = $('mn_s').value.trim(); if (!t || !s) return toast('اكتب العنوان والجهة الناشرة', true); const l = $('mn_l').value.trim(); if (l && !/^https?:\/\//i.test(l)) return toast('الرابط لازم يبدأ بـ http', true); const d = $('mn_d').value; const c = { source: s, region: 'eg', title: t, summary: $('mn_x').value.trim(), link: l, iso: d ? new Date(d).toISOString() : '', manual: true }; S.cards.unshift(c); S.clusters = cluster(S.cards); const cl = S.clusters.find(x => x.members.includes(c)); if (cl) S.sel.add(cl.id); S.manual = false; return render(); }
   if (a === 'make') return makeItems(true);
   if (a === 'bul') return makeBulletin();
-  if (a === 'bulsend') return sendBulletin();
+  if (a === 'bulappr') return approveBulletin(false);
+  if (a === 'bulapprrun') return approveBulletin(true);
+  if (a === 'bstdel') return bulDelStory(+el.dataset.d, +el.dataset.j);
   if (a === 'buldrop') { S.bul = null; return render(); }
   if (a === 'makeplain') return makeItems(false);
   if (a === 'clear') { S.sel.clear(); return render(); }
