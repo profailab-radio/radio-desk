@@ -219,6 +219,34 @@ async function sendBulletin() {
 }
 
 // ---------- items ----------
+async function doFetch() {
+  S.busyMsg = 'fetch'; render();
+  try {
+    const r = await post('news', { mode: 'cards', sources: S.boot.sources });
+    const keep = S.cards.filter(c => c.manual); S.cards = keep.concat(r.cards); S.clusters = cluster(S.cards); S.fetched = r.fetchedAt; S.sel.clear();
+    if (r.failed) toast('تعذر جلب ' + r.failed + ' من المصادر الآن، والباقي ظاهر. يمكنك إدخال مصدر يدويا', true);
+  } catch (e) { toast(e.message, true); }
+  S.busyMsg = ''; render();
+}
+async function makeItems(ai) {
+  const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return; if (cl.length > 15) { toast('الحد 15 خبرا في المرة الواحدة', true); return; }
+  S.busyMsg = 'make'; render(); const tpl = activeTpl();
+  try {
+    let lines = [];
+    if (ai) { const r = await post('news', { mode: 'compose', lang: S.lang, rules: tpl && tpl.approved ? tpl.rules : '', cards: cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') })) }); lines = r.lines; }
+    for (let i = 0; i < cl.length; i++) {
+      const c = cl[i], m = c.members[0], ln = ai ? lines.find(x => x.ref === i) : null;
+      const srcs = c.members.map(x => ({ source: x.source, title: x.title, link: x.link, iso: x.iso, manual: !!x.manual }));
+      const text = ln && ln.text ? ln.text : (m.summary || m.title); const warn = ln ? ln.warn : [];
+      if (c.conf) warn.push('اختلاف محتمل في الأرقام بين التغطيات');
+      await D('item.save', { f: { title: m.title, text, attr: sugAttr('press', srcs), kind: 'press', verify: 'unverified', sensitive: false, headline: false, sources: srcs, warn: ai && ln && ln.text ? warn : warn.concat(ai ? [] : ['نص المصدر كما ورد، لم تُجرَ صياغة'] ) } });
+    }
+    S.sel.clear(); await refresh(); S.tab = 'items'; toast('تم إنشاء ' + cl.length + ' مسودة');
+  } catch (e) { toast(e.message, true); }
+  S.busyMsg = ''; render();
+}
+
+// ---------- items ----------
 function itemsHtml() {
   const its = S.items; const tot = its.reduce((a, i) => a + secs(i.text, i.attr), 0), ap = its.filter(i => i.status === 'approved').reduce((a, i) => a + secs(i.approved.text, i.approved.attr), 0);
   const over = tot > S.target * 60;
