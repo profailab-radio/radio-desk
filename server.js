@@ -70,22 +70,83 @@ async function openaiCall(prompt, temperature, json, kk) {
   }
   return { ok: false, status: r.status, msg: String(j.error?.message || r.status).slice(0, 120) };
 }
+const ORMODEL = process.env.OPENROUTER_MODEL || 'google/gemini-3.8-flash';
+function kvLast(label) {
+  const U = process.env.KV_REST_API_URL, T = process.env.KV_REST_API_TOKEN;
+  if (!U || !T) return;
+  fetch(U, { method: 'POST', headers: { authorization: 'Bearer ' + T, 'content-type': 'application/json' }, body: JSON.stringify(['SET', 'keylast', label]) }).catch(() => {});
+}
+async function openrouterPool() {
+  let stored = [];
+  try { stored = JSON.parse(await kvGet('keys')) || []; } catch { stored = []; }
+  const dead = (globalThis.__DEAD ||= new Map());
+  return stored.filter(k => k.on && k.provider === 'openrouter' && k.value && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000))
+    .map(k => ({ id: k.id, label: k.label, value: k.value, model: String(k.model || ORMODEL).trim() || ORMODEL }));
+}
+const orWeak = m => /:free|lite|mini|small|nano/i.test(String(m || ''));
+async function openrouterCall(prompt, temperature, json, kk) {
+  const model = kk.model || ORMODEL;
+  const go = withJson => {
+    const body = { model, messages: [{ role: 'user', content: prompt }], temperature };
+    if (json && withJson) body.response_format = { type: 'json_object' };
+    return fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + kk.value, 'HTTP-Referer': 'https://radio-desk.vercel.app', 'X-Title': 'Radio Desk' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
+    }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: e.message } }) }));
+  };
+  let r = await go(true);
+  let j = await r.json();
+  if (!r.ok && r.status === 400 && json) { r = await go(false); j = await r.json(); }
+  if (r.ok) { if (kk.id !== 'env') kvLast(kk.label); return { ok: true, text: j.choices?.[0]?.message?.content || '', model }; }
+  const raw = String(j.error?.message || r.status);
+  return { ok: false, status: r.status, model, credits: r.status === 402 || /insufficient credits|out of credits|credit/i.test(raw), msg: raw.slice(0, 140) };
+}
 async function gemini(prompt, temperature = 0.8, json = false, audio = null, pref = 'auto') {
   const POOL = await keyPool();
-  if (pref === 'openai' && !audio) {
-    for (const kk of await openaiPool()) {
+  const OR = audio ? [] : await openrouterPool();
+  const OA = audio ? [] : await openaiPool();
+  const DEAD = () => (globalThis.__DEAD ||= new Map());
+  let lastErr = 'LLM error';
+  const note = m => { lastErr = (lastErr === 'LLM error' ? '' : lastErr + ' | ') + m; };
+  let oaDone = false, orAllDone = false;
+  const tryOA = async () => {
+    oaDone = true;
+    for (const kk of OA) {
       const o = await openaiCall(prompt, temperature, json, kk);
       if (o.ok) { globalThis.__LASTMODEL = 'OpenAI ' + OAMODEL; return o.text; }
+      if ([401, 403, 429].includes(o.status)) { DEAD().set(kk.id, Date.now()); continue; }
+      note('openai: ' + o.msg);
     }
-  }
-  if (!POOL.length && pref !== 'gemini') {
-    for (const kk of await openaiPool()) {
-      const o = await openaiCall(prompt, temperature, json, kk);
-      if (o.ok) { globalThis.__LASTMODEL = 'OpenAI ' + OAMODEL; return o.text; }
+    return null;
+  };
+  const tryOR = async pool => {
+    if (pool === OR) orAllDone = true;
+    for (const kk of pool) {
+      const o = await openrouterCall(prompt, temperature, json, kk);
+      if (o.ok) { globalThis.__LASTMODEL = 'OpenRouter ' + o.model; return o.text; }
+      if ([401, 402, 403, 429].includes(o.status) || o.credits) {
+        DEAD().set(kk.id, Date.now());
+        if (o.credits) note('مفتاح OpenRouter «' + kk.label + '» خلص رصيده (402 insufficient credits). اشحن الرصيد من openrouter.ai/credits أو ضيف مفتاح تاني، أو غيّر موديل المفتاح.');
+        continue;
+      }
+      note('openrouter ' + o.model + ': ' + o.msg);
     }
+    return null;
+  };
+  const strongOR = OR.filter(k => !orWeak(k.model));
+  const weakOR = OR.filter(k => orWeak(k.model));
+  if (!audio && pref === 'openrouter') { const t = await tryOR(OR); if (t !== null) return t; }
+  if (!audio && pref === 'openai') { const t = await tryOA(); if (t !== null) return t; }
+  if (!audio && pref === 'auto') { const t = await tryOR(strongOR); if (t !== null) return t; }
+  if (!POOL.length && pref !== 'gemini' && !oaDone) { const t = await tryOA(); if (t !== null) return t; }
+  if (!POOL.length) {
+    if (!audio && pref !== 'gemini' && !orAllDone) { const t = await tryOR(OR); if (t !== null) return t; }
+    if (lastErr !== 'LLM error') throw new Error(lastErr);
+    throw new Error('NO_KEY');
   }
-  if (!POOL.length) throw new Error('NO_KEY');
-  let lastErr = 'LLM error'; const T0 = Date.now();
+  const T0 = Date.now();
   for (const kk of POOL) {
   for (const model of MODELS) {
     for (const think of [true, false]) {
@@ -99,9 +160,9 @@ async function gemini(prompt, temperature = 0.8, json = false, audio = null, pre
         signal: AbortSignal.timeout(audio ? 50000 : 18000),
       }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: e.message } }) }));
       const j = await r.json();
-      if (r.ok) { globalThis.__LASTMODEL = 'Gemini ' + model; if (kk.id !== 'env') { fetch(process.env.KV_REST_API_URL, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.KV_REST_API_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(['SET', 'keylast', kk.label]) }).catch(() => {}); } return j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || ''; }
-      if (r.status === 429 || r.status === 403 || r.status === 401) { (globalThis.__DEAD ||= new Map()).set(kk.id, Date.now()); break; }
-      lastErr = (lastErr === 'LLM error' ? '' : lastErr + ' | ') + model + ': ' + String(j.error?.message || r.status).slice(0, 120);
+      if (r.ok) { globalThis.__LASTMODEL = 'Gemini ' + model; if (kk.id !== 'env') kvLast(kk.label); return j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || ''; }
+      if (r.status === 429 || r.status === 403 || r.status === 401) { DEAD().set(kk.id, Date.now()); break; }
+      note(model + ': ' + String(j.error?.message || r.status).slice(0, 120));
       if (r.status === 400 && think) continue;
       break;
     }
@@ -110,12 +171,8 @@ async function gemini(prompt, temperature = 0.8, json = false, audio = null, pre
   if (Date.now() - T0 > (audio ? 40000 : 22000)) break;
   }
   if (!audio && pref !== 'gemini') {
-    for (const kk of await openaiPool()) {
-      const o = await openaiCall(prompt, temperature, json, kk);
-      if (o.ok) { globalThis.__LASTMODEL = 'OpenAI ' + OAMODEL; return o.text; }
-      if ([401, 403, 429].includes(o.status)) { (globalThis.__DEAD ||= new Map()).set(kk.id, Date.now()); continue; }
-      lastErr = (lastErr === 'LLM error' ? '' : lastErr + ' | ') + 'openai: ' + o.msg;
-    }
+    if (!orAllDone) { const t = await tryOR(weakOR.length ? weakOR : OR); if (t !== null) return t; }
+    if (!oaDone) { const t = await tryOA(); if (t !== null) return t; }
   }
   throw new Error(lastErr);
 }
@@ -291,7 +348,7 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         const who = String(b.name || '').slice(0, 60).trim() || 'مكتب الأخبار';
         const gov = String(b.gov || '').slice(0, 40).trim() || 'الوادي الجديد';
         const kind = ['general', 'local', 'national', 'world', 'governorates'].includes(b.type) ? b.type : 'general';
-        const PREF = ['openai', 'gemini'].includes(b.model) ? b.model : 'auto';
+        const PREF = ['openai', 'gemini', 'openrouter'].includes(b.model) ? b.model : 'auto';
         const wMode = ['none', 'inline', 'separate'].includes(b.weather) ? b.weather : 'inline';
         const sMode = ['none', 'inline', 'separate'].includes(b.sports) ? b.sports : 'inline';
         const kindTxt = { general: 'نشرة أخبار عامة تشمل المحافظات', local: 'نشرة أخبار محلية عن محافظة ' + gov, national: 'نشرة أخبار قومية داخلية بدون المحافظات', world: 'نشرة أخبار عالمية', governorates: 'نشرة أخبار المحافظات' }[kind];
