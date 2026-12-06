@@ -155,12 +155,22 @@ function cardsHtml() {
   if (S.bul) h += bulHtml();
   return h;
 }
+function bulDocText(d, gov) {
+  const SEC = { 2: 'الرياضة', 3: 'أحوال الطقس', 4: 'أخبار محافظة ' + (gov || '') };
+  let body = '', cur = 0;
+  d.items.forEach(i => {
+    const c = i.cat || 0;
+    if (c !== cur && SEC[c]) { body += (body ? '\n\n' : '') + SEC[c] + '\n\n'; cur = c; }
+    body += (body && !body.endsWith('\n\n') ? '\n\n' : '') + (i.text || i.line);
+  });
+  return (d.open || '') + '\n\n' + 'عناوين النشرة' + '\n\n' + 'في هذه النشرة:' + '\n\n' + d.items.map(i => i.line).join('\n\n') + '\n\n' + 'الأنباء بالتفصيل' + '\n\n' + body + '\n\n' + (d.close || '');
+}
 function bulHtml() {
   const b = S.bul;
   const docs = b.docs || [];
   const pending = b.total ? Math.max(0, b.total - b.done) : 0;
   const body = docs.map((d, ix) => {
-    const txt = d.head + '\n\n' + d.items.map(i => i.line).join('\n\n') + '\n\n' + d.items.map(i => '#' + (i.text || '…')).join('\n\n');
+    const txt = bulDocText({ open: d.open, close: d.close, items: d.items.map(i => ({ line: i.line, text: i.text || '…', cat: i.cat })) }, b.gov);
     return `<h3 style="margin:16px 0 6px">${esc(d.title === 'الفترة الإخبارية' ? 'الفترة الإخبارية' : d.title)}</h3><div class="dk-card" style="white-space:pre-wrap;line-height:2;font-size:15px">${esc(txt)}</div>`;
   }).join('');
   return `<div class="panel" style="margin-top:12px"><h2 class="h">النشرة المولدة</h2>
@@ -181,9 +191,9 @@ async function makeBulletin() {
   const twice = async (p) => { try { return await once(p); } catch (e) { return await once(p); } };
   try {
     const a = await twice(Object.assign({ stage: 'headlines' }, base));
-    const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, text: '' })) }));
+    const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, open: d.open, close: d.close, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, cat: h.cat || 0, text: '' })) }));
     if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
-    S.bul = { docs, dateLine: a.dateLine, cards, done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
+    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
     render();
     for (const d of docs) {
       for (let i = 0; i < d.items.length; i += 4) {
@@ -209,7 +219,7 @@ async function sendBulletin() {
   try {
     const srcs = b.cards.map(c => ({ source: c.source, title: c.title, iso: '', manual: false }));
     for (const d of b.docs) {
-      const txt = d.head + '\n\n' + d.items.map(i => i.line).join('\n\n') + '\n\n' + d.items.map(i => '#' + (i.text || i.line)).join('\n\n');
+      const txt = bulDocText({ open: d.open, close: d.close, items: d.items.map(i => ({ line: i.line, text: i.text || i.line, cat: i.cat })) }, b.gov);
       const title = (d.title === 'الفترة الإخبارية' ? 'نشرة أخبار' : d.title) + ' — ' + b.dateLine;
       await D('item.save', { f: { title, text: txt, attr: sugAttr('press', srcs), kind: 'press', verify: 'unverified', sensitive: false, headline: false, sources: srcs, warn: b.warn ? [b.warn] : [] } });
     }
