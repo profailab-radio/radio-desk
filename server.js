@@ -368,21 +368,36 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           }
           return out.map(x => x.c).sort((a, b2) => a.n - b2.n);
         };
+        const NAVW = ['الرئيسية', 'أخبار', 'آخر الأخبار', 'الأكثر قراءة', 'اخترنا لكم', 'تقارير خاصة', 'شرق أوسط', 'عالم', 'رياضة', 'اقتصاد', 'فن', 'ثقافة', 'المزيد', 'توك شو', 'ملفات', 'فيديو', 'إنفوجرافيك'];
+        const cleanNav = t => {
+          let x = String(t || '').replace(/\s+/g, ' ').trim();
+          for (let k = 0; k < 12; k++) {
+            const w = x.split(' ')[0];
+            if (w && NAVW.includes(w) && x.split(' ').length > 1) x = x.slice(w.length).trim(); else break;
+          }
+          return x;
+        };
+        kept.forEach(c => { c.title = cleanNav(c.title || ''); c.summary = cleanNav(c.summary || ''); });
         const deduped = dedupe(kept);
         const bodyOf = async c => {
-          if (!c.link) return '';
+          if (!c.link) return { body: '', why: 'no-link' };
           try {
-            const r = await fetch(c.link, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(4500) });
-            if (!r.ok) return '';
+            const r = await fetch(c.link, { redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', accept: 'text/html,application/xhtml+xml', 'accept-language': 'ar,en;q=0.8' }, signal: AbortSignal.timeout(4500) });
+            if (!r.ok) return { body: '', why: 'http-' + r.status };
+            const ct = String(r.headers.get('content-type') || '');
+            if (ct && !/html|xml/.test(ct)) return { body: '', why: 'type-' + ct.split(';')[0] };
             const html = await r.text();
-            const h = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ');
-            let ps = [...h.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map(m => decode(m[1])).filter(t => t.length > 60 && /[\u0600-\u06FF]/.test(t));
-            if (ps.join(' ').length < 200) { const art = h.match(/<article[\s\S]*?<\/article>/i); if (art) ps = [decode(art[0])]; }
+            const h = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<nav[\s\S]*?<\/nav>/gi, ' ').replace(/<header[\s\S]*?<\/header>/gi, ' ').replace(/<footer[\s\S]*?<\/footer>/gi, ' ');
+            let ps = [...h.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)].map(m => decode(m[1])).map(t => cleanNav(t)).filter(t => t.length > 60 && /[\u0600-\u06FF]/.test(t));
+            if (ps.join(' ').length < 200) { const art = h.match(/<article[\s\S]*?<\/article>/i); if (art) ps = [cleanNav(decode(art[0]))]; }
             const body = ps.join(' ').replace(/\s+/g, ' ').trim();
-            return body.length > 120 ? body.slice(0, 3000) : '';
-          } catch { return ''; }
+            if (body.length <= 120) return { body: '', why: 'short-' + body.length };
+            return { body: body.slice(0, 3000), why: 'ok' };
+          } catch (e) { return { body: '', why: /abort|timeout/i.test(String(e && e.name)) ? 'timeout' : 'fetch-fail' }; }
         };
-        await Promise.all(deduped.map(async c => { c.body = await bodyOf(c); }));
+        await Promise.all(deduped.map(async c => { const r = await bodyOf(c); c.body = r.body; c.why = r.why; }));
+        const bl = deduped.filter(c => c.why !== 'ok').map(c => 'نص المقال ما اتجابش (' + c.why + '): ' + (c.source || '') + ' — ' + String(c.title || '').slice(0, 40));
+        if (bl.length) { const P = (globalThis.__PLOG ||= []); P.unshift(...bl); }
         const rich = deduped.filter(c => (c.body && c.body.length > 400) || (c.summary || '').length > 260);
         const all = b.stage === 'expand' ? deduped : (rich.length >= 5 ? rich : deduped);
         if (b.stage !== 'expand' && all.length < 5) return send(res, 400, { error: 'الأخبار اللي عدّت الفلتر ' + all.length + ' بس، والنشرة بتحتاج ٥ أخبار على الأقل. أضف أخبارا من البطاقات أو جرّب جلب جديد.' });
