@@ -72,7 +72,7 @@ function tabsHtml() {
 }
 function loginHtml(why, ns) {
   const u = (ns || '') + 'u', w = (ns || '') + 'p';
-  return `<form class="panel dk-login" autocomplete="on"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l" for="${u}">اسم المستخدم</label><input id="${u}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${w}">كلمة المرور</label><input id="${w}" name="password" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" data-a="login" type="submit">دخول</button></div><p class="dk-note">الحساب الأول هو admin، وكلمة مروره عند صاحب المنصة. مدير النظام ينشئ باقي الحسابات.</p></form>`;
+  return `<form class="panel dk-login" autocomplete="on"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l" for="${u}">اسم المستخدم</label><input id="${u}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${w}">كلمة المرور</label><input id="${w}" name="password" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">دخول</button></div><p class="dk-note">الحساب الأول هو admin، وكلمة مروره عند صاحب المنصة. مدير النظام ينشئ باقي الحسابات.</p></form>`;
 }
 
 function render() {
