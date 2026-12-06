@@ -84,6 +84,21 @@ export async function deskApi(req, b, ip) {
     const tok = crypto.randomBytes(24).toString('hex'); await kv('SET', 's:' + tok, u.username, 'EX', 43200);
     return { token: tok, user: pub(u, await getPerms()) };
   }
+  if (op === 'signup') {
+    const name = strip(b.username, 30).toLowerCase().trim(); const nm = strip(b.name, 60).trim(); const pw = strip(b.password, 200);
+    if (!nm) bad('اكتب اسمك');
+    if (!/^[a-z0-9_.-]{3,30}$/.test(name)) bad('اسم المستخدم 3 إلى 30 حرفا إنجليزيا أو أرقاما');
+    if (pw.length < 8) bad('كلمة المرور 8 أحرف على الأقل');
+    const rk = 'sg:' + ip; const n = await kv('INCR', rk); if (n === 1) await kv('EXPIRE', rk, 3600);
+    if (n > 5) bad('محاولات تسجيل كتير من نفس الجهاز. جرب بعد ساعة', 429);
+    const dk = 'sgd:' + new Date().toISOString().slice(0, 10); const dn = await kv('INCR', dk); if (dn === 1) await kv('EXPIRE', dk, 86400);
+    if (dn > 100) bad('وصلنا للحد اليومي للحسابات الجديدة. جرب بكرة', 429);
+    if (await getUser(name)) bad('اسم المستخدم موجود بالفعل، جرب غيره', 409);
+    const nu = { username: name, name: nm, role: 'anchor', ...hashPw(pw), mustChange: false, self: true, created: Date.now() };
+    await kv('SET', 'u:' + name, JSON.stringify(nu)); await kv('SADD', 'users', name);
+    const tok = crypto.randomBytes(24).toString('hex'); await kv('SET', 's:' + tok, nu.username, 'EX', 43200);
+    return { token: tok, user: pub(nu, await getPerms()) };
+  }
   const u = await sessionUser(req); if (!u) bad('سجّل الدخول أولا', 401);
   const perms = await getPerms();
   const staff = (perms[u.role] || []).some(a => ['edit', 'approve'].includes(a));
