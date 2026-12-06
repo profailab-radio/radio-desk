@@ -174,7 +174,7 @@ function bulHtml() {
   const pending = b.total ? Math.max(0, b.total - b.done) : 0; const busy = pending > 0 && !b.err;
   const body = docs.map((dd, ix) => {
     if (dd.text === undefined || busy) dd.text = bulDocText({ open: dd.open, close: dd.close, items: dd.items.map(i => ({ line: i.line, text: i.text || '…', cat: i.cat })) }, b.gov);
-    const stories = dd.items.map((i, j) => `<div class="dk-card"><div class="row" style="gap:8px"><b style="flex:1">${esc(i.line)}</b><button class="btn g s" data-a="bstdel" data-d="${ix}" data-j="${j}">حذف الخبر</button></div><label class="l">العنوان</label><input data-bs="h" data-d="${ix}" data-j="${j}" value="${esc(i.line)}"><label class="l" style="margin-top:6px">تفصيل الخبر</label><textarea data-bs="t" data-d="${ix}" data-j="${j}" style="min-height:80px">${esc(i.text || '')}</textarea></div>`).join('');
+    const stories = dd.items.map((i, j) => `<div class="dk-card"><div class="row" style="gap:8px"><b style="flex:1">${esc(i.line)}</b>${i.thin ? '<span class="dk-tag warn">محتاج تفاصيل</span>' : ''}<button class="btn g s" data-a="bstdel" data-d="${ix}" data-j="${j}">حذف الخبر</button></div><label class="l">العنوان</label><input data-bs="h" data-d="${ix}" data-j="${j}" value="${esc(i.line)}"><label class="l" style="margin-top:6px">تفصيل الخبر</label><textarea data-bs="t" data-d="${ix}" data-j="${j}" style="min-height:80px">${esc(i.text || '')}</textarea></div>`).join('');
     return `<h3 style="margin:16px 0 6px">${esc(dd.title)}</h3><label class="l">نص النشرة كامل (عدّل فيه مباشرة، وده اللي هيتعتمد)</label><textarea data-bt="${ix}" style="min-height:360px;line-height:2;font-size:15px" ${busy ? 'readonly' : ''}>${esc(dd.text)}</textarea><details style="margin-top:8px"><summary>أخبار النشرة: حذف أو تعديل خبر واحد</summary>${stories}</details>`;
   }).join('');
   return `<div class="panel" style="margin-top:12px"><h2 class="h">النشرة المولدة</h2>
@@ -183,7 +183,7 @@ function bulHtml() {
   ${body}
   ${busy ? `<p class="dk-note">لسه بيتم كتابة ${pending} خبر…</p>` : ''}
   <div class="row" style="margin-top:10px">${!b.err && b.total > 0 && !busy ? `<button class="btn" data-a="bulappr">${S.busyMsg === 'bulappr' ? 'جاري الاعتماد...' : 'اعتماد النشرة'}</button>${can('rundown') ? '<button class="btn g s" data-a="bulapprrun">اعتماد وإضافة للرن شيت</button>' : ''}` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد (هيستبدل النص)'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
-  <p class="dk-note">بتراجع النشرة كلها مرة واحدة وتعتمدها بزر واحد، من غير إرسال للمراجعة خبر خبر.${b.model ? ' · الصياغة: ' + esc(b.model) : ''}</p></div>`;
+  <p class="dk-note">بتراجع النشرة كلها مرة واحدة وتعتمدها بزر واحد، من غير إرسال للمراجعة خبر خبر.${b.model ? ' · الصياغة: ' + esc(b.model) : ''}${b.bodiesN !== undefined ? ' · نصوص المقالات اللي اتجابت: ' + b.bodiesN + ' من ' + b.cardsN : ''}</p></div>`;
 }
 function bulSync(el) {
   const b = S.bul; if (!b) return;
@@ -212,10 +212,16 @@ async function approveBulletin(toRun) {
   S.busyMsg = ''; render();
 }
 async function makeBulletin() {
-  const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return;
+  let cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return;
+  const EGSRC = ['اليوم السابع', 'المصري اليوم'];
+  let autoEg = 0;
+  if (cl.length <= 6 && !cl.some(c => EGSRC.includes(c.members[0].source))) {
+    const eg = S.clusters.filter(c => !S.sel.has(c.id) && EGSRC.includes(c.members[0].source)).slice(0, 2);
+    if (eg.length) { cl = cl.concat(eg); autoEg = eg.length; }
+  }
   if (cl.length > 8) { toast('الحد 8 أخبار في النشرة الواحدة', true); return; }
   S.busyMsg = 'bul'; S.bul = { docs: [], done: 0, total: 0, msg: 'جاري تجهيز العناوين...', err: '' }; render();
-  const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') }));
+  const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' '), link: c.members[0].link || '' }));
   const base = { mode: 'bulletin', model: S.bmodel || 'auto', cards, name: S.bwriter || (S.me && S.me.name) || '', reader: S.breader || (S.me && S.me.name) || '', writer: S.bwriter || (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
   const once = (p) => post('news', p);
   const twice = async (p) => { try { return await once(p); } catch (e) { return await once(p); } };
@@ -223,7 +229,7 @@ async function makeBulletin() {
     const a = await twice(Object.assign({ stage: 'headlines' }, base));
     const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, open: d.open, close: d.close, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, cat: h.cat || 0, text: '' })) }));
     if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
-    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: a.warn || '', done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
+    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: (autoEg ? 'اتضاف ' + autoEg + ' خبر مصري تلقائيا لأن النشرة كانت من غير أخبار مصر. ' : '') + (a.warn || ''), bodiesN: a.bodies || 0, cardsN: a.cards || cards.length, done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
     render();
     for (const d of docs) {
       for (let i = 0; i < d.items.length; i += 4) {
@@ -235,11 +241,14 @@ async function makeBulletin() {
         if (r && r.model) S.bul.model = r.model;
         if (r && r.issues && r.issues.length) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + r.issues.length + ' فقرة لسه فيها صياغة تحليلية (تتجه/بهدف/مستقبل…)، راجعها وعدّلها قبل الاعتماد.';
         const got = new Map(((r && r.blocks) || []).map(x => [x.n, x.text]));
-        batch.forEach(x => { x.text = got.get(x.n) || ''; });
+        const gotThin = new Set(((r && r.blocks) || []).filter(x => x.thin).map(x => x.n));
+        batch.forEach(x => { x.text = got.get(x.n) || ''; x.thin = gotThin.has(x.n); });
         S.bul.done += batch.length; S.bul.msg = ''; render();
       }
     }
     const empty = S.bul.docs.reduce((s, d) => s + d.items.filter(x => !x.text).length, 0);
+    const thinN = S.bul.docs.reduce((s, d) => s + d.items.filter(x => x.thin).length, 0);
+    if (thinN) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + thinN + ' خبر اتكتب أقصر من ٣ جمل ومعلّم «محتاج تفاصيل»، محتاج مراجعة من المحرر.';
     if (empty === S.bul.total) S.bul.err = 'الخدمة ما رجعتش أي نص. جرّب تاني بعد شوية.';
     else if (empty) S.bul.warn = 'فيه ' + empty + ' خبر من غير تفصيل، هيتكتب بنص المصدر.';
   } catch (e) { S.bul.err = e.message || 'تعذر توليد النشرة'; }
@@ -377,7 +386,7 @@ function acctHtml() {
     </div>`;
   }
   if (can('users')) {
-    h += `<div class="panel" style="margin-top:12px"><h2 class="h">مفاتيح الـ API</h2><p class="sub">المفاتيح بتتخزن على السيرفر ومش بتظهر كاملة تاني. التوليد بيجرب المفاتيح بالترتيب، ولو مفتاح خلص كريديت أو رجع 429 بينتقل للي بعده ويعلّمه مؤقتا. ${B.keyLast ? 'آخر مفتاح خدم التوليد: ' + esc(B.keyLast) : ''}</p><div style="overflow:auto"><table class="dk-t"><tr><th>الاسم</th><th>النوع</th><th>المفتاح</th><th>الموديل</th><th class="c">مفعّل</th><th></th></tr>${(B.keys || []).map(k => `<tr><td>${esc(k.label)}</td><td>${k.provider === 'openai' ? 'OpenAI' : k.provider === 'openrouter' ? 'OpenRouter' : 'Gemini'}</td><td dir="ltr">${esc(k.mask)}</td><td>${k.provider === 'openrouter' ? '<input class="k_m" data-id="' + esc(k.id) + '" value="' + esc(k.model || '') + '" placeholder="google/gemini-3.8-flash" style="direction:ltr;text-align:left;min-width:180px"> <button class="btn g s" data-a="keymodel" data-id="' + esc(k.id) + '">حفظ الموديل</button>' : '<span class="sub">—</span>'}</td><td class="c"><input type="checkbox" data-c="keyon" data-id="${esc(k.id)}" ${k.on ? 'checked' : ''}></td><td><button class="btn g s" data-a="keydel" data-id="${esc(k.id)}">حذف</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد مفاتيح مضافة</td></tr>'}}</table></div><div class="dk-g"><div><label class="l">اسم المفتاح</label><input id="k_l" placeholder="مفتاح جوجل 2"></div><div><label class="l">النوع</label><select id="k_p"><option value="gemini">Gemini</option><option value="openai">OpenAI (بديل: يتجرب تلقائيا لو مفاتيح جوجل فشلت)</option><option value="openrouter">OpenRouter (موديلات كتير بمفتاح واحد)</option></select></div><div><label class="l">المفتاح</label><input id="k_v" style="direction:ltr;text-align:left" placeholder="AIza... أو sk-or-v1-..."></div><div><label class="l">الموديل (لمفاتيح OpenRouter)</label><input id="k_m2" style="direction:ltr;text-align:left" placeholder="google/gemini-3.8-flash"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="keyadd">أضف المفتاح</button></div></div>`;
+    h += `<div class="panel" style="margin-top:12px"><h2 class="h">مفاتيح الـ API</h2><p class="sub">المفاتيح بتتخزن على السيرفر ومش بتظهر كاملة تاني. التوليد بيجرب المفاتيح بالترتيب، ولو مفتاح خلص كريديت أو رجع 429 بينتقل للي بعده ويعلّمه مؤقتا. ${B.keyLast ? 'آخر مفتاح خدم التوليد: ' + esc(B.keyLast) : ''}</p><div style="overflow:auto"><table class="dk-t"><tr><th>الاسم</th><th>النوع</th><th>المفتاح</th><th>الموديل</th><th class="c">مفعّل</th><th></th></tr>${(B.keys || []).map(k => `<tr><td>${esc(k.label)}</td><td>${(k.eff || k.provider) === 'openai' ? 'OpenAI' : (k.eff || k.provider) === 'openrouter' ? 'OpenRouter' : 'Gemini'}</td><td dir="ltr">${esc(k.mask)}</td><td>${(k.eff || k.provider) === 'openrouter' ? '<input class="k_m" data-id="' + esc(k.id) + '" value="' + esc(k.model || '') + '" placeholder="google/gemini-3.8-flash" style="direction:ltr;text-align:left;min-width:180px"> <button class="btn g s" data-a="keymodel" data-id="' + esc(k.id) + '">حفظ الموديل</button>' : '<span class="sub">—</span>'}</td><td class="c"><input type="checkbox" data-c="keyon" data-id="${esc(k.id)}" ${k.on ? 'checked' : ''}></td><td><button class="btn g s" data-a="keydel" data-id="${esc(k.id)}">حذف</button></td></tr>`).join('') || '<tr><td colspan="6">لا توجد مفاتيح مضافة</td></tr>'}}</table></div><div class="dk-g"><div><label class="l">اسم المفتاح</label><input id="k_l" placeholder="مفتاح جوجل 2"></div><div><label class="l">النوع</label><select id="k_p"><option value="gemini">Gemini</option><option value="openai">OpenAI (بديل: يتجرب تلقائيا لو مفاتيح جوجل فشلت)</option><option value="openrouter">OpenRouter (موديلات كتير بمفتاح واحد)</option></select></div><div><label class="l">المفتاح</label><input id="k_v" style="direction:ltr;text-align:left" placeholder="AIza... أو sk-or-v1-..."></div><div><label class="l">الموديل (لمفاتيح OpenRouter)</label><input id="k_m2" style="direction:ltr;text-align:left" placeholder="google/gemini-3.8-flash"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="keyadd">أضف المفتاح</button></div></div>`;
     h += `<div class="panel" style="margin-top:12px"><h2 class="h">اعتماد الخبر بواسطة من عدّله</h2><p class="sub">مدير النظام يقدر يعتمد خبره في كل الأحوال. الاختيار ده بيسمح لباقي الأدوار تعتمد الخبر اللي عدّلته.</p><div class="dk-g"><div><label class="l">السماح</label><select data-c="selfapp"><option value="admin" ${B.selfApp !== 'all' ? 'selected' : ''}>مدير النظام فقط (افتراضي)</option><option value="all" ${B.selfApp === 'all' ? 'selected' : ''}>كل الأدوار</option></select></div></div></div>`;
     h += `<div class="panel" style="margin-top:12px"><h2 class="h">المستخدمون</h2><table class="dk-t"><tr><th>الاسم</th><th>المستخدم</th><th>الدور</th><th class="c">معطّل</th><th></th></tr>${S.users.map(u => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td><select data-c="urole" data-u="${esc(u.username)}">${Object.entries(B.roles).map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td class="c"><input type="checkbox" data-c="udis" data-u="${esc(u.username)}" ${u.disabled ? 'checked' : ''}></td><td><button class="btn g s" data-a="upw" data-u="${esc(u.username)}">كلمة مرور جديدة</button></td></tr>`).join('')}</table>
     <h3 style="margin:16px 0 4px">إضافة مستخدم</h3><div class="dk-g"><div><label class="l">الاسم الظاهر</label><input id="nu_n"></div><div><label class="l">اسم المستخدم (إنجليزي)</label><input id="nu_u" style="direction:ltr"></div><div><label class="l">الدور</label><select id="nu_r">${Object.entries(B.roles).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div><div><label class="l">كلمة مرور مؤقتة (8+)</label><input id="nu_p" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="ucreate">إنشاء الحساب</button></div></div>`;
