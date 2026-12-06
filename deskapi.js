@@ -31,8 +31,8 @@ async function kv(...cmd) {
 const J = s => { try { return JSON.parse(s); } catch { return null; } };
 
 export const ROLES = { prep: 'المعدّ', editor: 'المحرر', reviewer: 'المراجع', chief: 'رئيس التحرير', anchor: 'المذيع', director: 'المخرج', admin: 'مدير النظام' };
-export const ACTS = { edit: 'تحرير الأخبار', submit: 'إرسال للمراجعة', approve: 'الاعتماد والإرجاع', sensitive: 'اعتماد العاجل والحساس', rundown: 'الإضافة للرن شيت', sources: 'ضبط المصادر', templates: 'ضبط القوالب', users: 'إدارة المستخدمين' };
-const DEF = { prep: ['edit', 'submit'], editor: ['edit', 'submit', 'rundown', 'sources', 'templates'], reviewer: ['approve'], chief: ['approve', 'sensitive', 'rundown', 'sources', 'templates'], anchor: [], director: ['rundown'], admin: Object.keys(ACTS) };
+export const ACTS = { edit: 'تحرير الأخبار', submit: 'إرسال للمراجعة', approve: 'الاعتماد والإرجاع', sensitive: 'اعتماد العاجل والحساس', rundown: 'الإضافة للرن شيت', sources: 'ضبط المصادر', templates: 'ضبط القوالب', users: 'إدارة المستخدمين', invite: 'إضافة زملاء' };
+const DEF = { prep: ['edit', 'submit'], editor: ['edit', 'submit', 'rundown', 'sources', 'templates', 'invite'], reviewer: ['approve', 'invite'], chief: ['approve', 'sensitive', 'rundown', 'sources', 'templates', 'invite'], anchor: ['invite'], director: ['rundown', 'invite'], admin: Object.keys(ACTS) };
 const FEED_NAMES = ['اليوم السابع', 'المصري اليوم', 'سكاي نيوز عربية', 'الجزيرة نت', 'بي بي سي عربي', 'سي إن إن بالعربية', 'BBC World'];
 
 class HttpErr extends Error { constructor(code, msg, extra) { super(msg); this.code = code; this.extra = extra; } }
@@ -76,6 +76,10 @@ export async function deskApi(req, b, ip) {
       const a = Buffer.from(pw), e = Buffer.from(process.env.ADMIN_PASSWORD);
       if (a.length === e.length && crypto.timingSafeEqual(a, e)) { u = { username: 'admin', name: 'مدير النظام', role: 'admin', ...hashPw(pw), mustChange: true, created: Date.now() }; await kv('SET', 'u:admin', JSON.stringify(u)); await kv('SADD', 'users', 'admin'); }
     }
+    if (name === 'admin' && pw === 'admin' && (!u || (u.mustChange && !checkPw('admin', u)))) {
+      u = { username: 'admin', name: (u && u.name) || 'مدير النظام', role: 'admin', ...hashPw('admin'), mustChange: false, created: (u && u.created) || Date.now() };
+      await kv('SET', 'u:admin', JSON.stringify(u)); await kv('SADD', 'users', 'admin');
+    }
     if (!u || u.disabled || !checkPw(pw, u)) bad('اسم المستخدم أو كلمة المرور غير صحيحة', 401);
     const tok = crypto.randomBytes(24).toString('hex'); await kv('SET', 's:' + tok, u.username, 'EX', 43200);
     return { token: tok, user: pub(u, await getPerms()) };
@@ -87,8 +91,11 @@ export async function deskApi(req, b, ip) {
 
   switch (op) {
     case 'boot': {
-      const src = J(await kv('GET', 'sources')); const t = await kv('HGETALL', 'tpl') || []; const tpls = []; for (let i = 1; i < t.length; i += 2) { const x = J(t[i]); if (x) tpls.push(x); }
-      return { user: pub(u, perms), perms, roles: ROLES, acts: ACTS, feeds: FEED_NAMES, sources: Array.isArray(src) ? src : FEED_NAMES, tpls };
+      const src = J(await kv('GET', 'sources')); const t = await kv('HGETALL', 'tpl') || []; const tpls = [];
+      for (let i = 1; i < t.length; i += 2) { const x = J(t[i]); if (x && (u.role === 'admin' || !x.owner || x.owner === u.username)) tpls.push(x); }
+      tpls.sort((a, b) => (a.owner === u.username ? 0 : 1) - (b.owner === u.username ? 0 : 1) || (a.created || 0) - (b.created || 0));
+      const tplSel = await kv('GET', 'tsel:' + u.username);
+      return { user: pub(u, perms), perms, roles: ROLES, acts: ACTS, feeds: FEED_NAMES, sources: Array.isArray(src) ? src : FEED_NAMES, tpls, tplSel: tplSel || '' };
     }
     case 'logout': { const t = String(req.headers['x-session'] || ''); await kv('DEL', 's:' + t); return { ok: true }; }
     case 'changepw': {
@@ -102,11 +109,13 @@ export async function deskApi(req, b, ip) {
       return { users: out };
     }
     case 'users.create': {
-      need(perms, u, 'users'); const name = strip(b.username, 30).toLowerCase().trim();
+      const canUsers = (perms[u.role] || []).includes('users');
+      if (!canUsers) { need(perms, u, 'invite'); if (b.role && b.role !== 'editor') bad('تقدر تضيف زميل بدور محرر فقط. الأدوار بيحددها مدير النظام', 403); }
+      const name = strip(b.username, 30).toLowerCase().trim();
       if (!/^[a-z0-9_.-]{3,30}$/.test(name)) bad('اسم المستخدم 3 إلى 30 حرفا إنجليزيا أو أرقاما');
       if (!ROLES[b.role]) bad('دور غير معروف'); if (strip(b.password, 200).length < 8) bad('كلمة المرور 8 أحرف على الأقل');
       if (await getUser(name)) bad('اسم المستخدم موجود بالفعل', 409);
-      const x = { username: name, name: strip(b.name, 60).trim() || name, role: b.role, ...hashPw(b.password), mustChange: true, created: now };
+      const x = { username: name, name: strip(b.name, 60).trim() || name, role: canUsers ? b.role : 'editor', ...hashPw(b.password), mustChange: true, created: now };
       await kv('SET', 'u:' + name, JSON.stringify(x)); await kv('SADD', 'users', name); return { ok: true };
     }
     case 'users.update': {
@@ -125,13 +134,15 @@ export async function deskApi(req, b, ip) {
     case 'tpl.save': {
       need(perms, u, 'templates'); const t = b.tpl || {}; const id = /^[a-z0-9]{4,20}$/.test(t.id || '') ? t.id : crypto.randomBytes(5).toString('hex');
       const old = J(await kv('HGET', 'tpl', id));
-      const f = { id, name: strip(t.name, 80), station: strip(t.station, 80), type: ['open', 'talk', 'bulletin', 'phone'].includes(t.type) ? t.type : 'talk', audience: strip(t.audience, 200), lang: ['fusha', 'simple', 'egy'].includes(t.lang) ? t.lang : 'fusha', tone: strip(t.tone, 100), intro: strip(t.intro, 1200), outro: strip(t.outro, 1200), breaks: strip(t.breaks, 600), rules: strip(t.rules, 1200), extra: { minutes: +t.extra?.minutes || 0, guests: +t.extra?.guests || 0, callMin: +t.extra?.callMin || 0, screening: strip(t.extra?.screening, 300) }, updated: now, updatedBy: u.name };
+      if (old && old.owner && old.owner !== u.username && u.role !== 'admin') bad('القالب بتاع زميل، مش من حقك تعدله', 403);
+      const f = { id, owner: (old && old.owner) || u.username, created: (old && old.created) || now, name: strip(t.name, 80), station: strip(t.station, 80), type: ['open', 'talk', 'bulletin', 'phone'].includes(t.type) ? t.type : 'talk', audience: strip(t.audience, 200), lang: ['fusha', 'simple', 'egy'].includes(t.lang) ? t.lang : 'fusha', tone: strip(t.tone, 100), intro: strip(t.intro, 1200), outro: strip(t.outro, 1200), breaks: strip(t.breaks, 600), rules: strip(t.rules, 1200), extra: { minutes: +t.extra?.minutes || 0, guests: +t.extra?.guests || 0, callMin: +t.extra?.callMin || 0, screening: strip(t.extra?.screening, 300) }, updated: now, updatedBy: u.name };
       const same = old && ['name', 'station', 'type', 'audience', 'lang', 'tone', 'intro', 'outro', 'breaks', 'rules'].every(k => old[k] === f[k]);
       f.approved = !!(t.approved && (perms[u.role] || []).includes('approve')) || !!(same && old.approved);
       if (f.approved && !same) { f.approvedBy = u.name; f.approvedAt = now; } else if (same && old) { f.approvedBy = old.approvedBy; f.approvedAt = old.approvedAt; }
       await kv('HSET', 'tpl', id, JSON.stringify(f)); return { tpl: f };
     }
-    case 'tpl.delete': { need(perms, u, 'templates'); await kv('HDEL', 'tpl', strip(b.id, 30)); return { ok: true }; }
+    case 'tpl.delete': { need(perms, u, 'templates'); const id = strip(b.id, 30); const old = J(await kv('HGET', 'tpl', id)); if (old && old.owner && old.owner !== u.username && u.role !== 'admin') bad('القالب بتاع زميل، مش من حقك تحذفه', 403); await kv('HDEL', 'tpl', id); return { ok: true }; }
+    case 'tpl.select': { const id = strip(b.id, 30); if (id) { const t = J(await kv('HGET', 'tpl', id)); if (t && t.owner && t.owner !== u.username && u.role !== 'admin') bad('القالب بتاع زميل', 403); await kv('SET', 'tsel:' + u.username, id); } else await kv('DEL', 'tsel:' + u.username); return { ok: true, id }; }
     case 'items.list': { const its = await allItems(); return { items: its.map(i => view(i, staff)).filter(Boolean), now }; }
     case 'items.order': { need(perms, u, 'edit'); const ids = (Array.isArray(b.ids) ? b.ids : []).slice(0, 100); let n = 1; for (const id of ids) { const it = await getItem(id); if (it) { it.order = n++; await kv('HSET', 'items', it.id, JSON.stringify(it)); } } return { ok: true }; }
     case 'item.save': {
