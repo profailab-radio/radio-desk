@@ -312,10 +312,11 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         const clean = t => { let x = String(t || '').trim(); for (let i = 0; i < 3; i++) { const y = x.replace(/^(بالفيديو|بالصور|فيديو|صور|اعرف|تفاصيل|عاجل|خاص|حصريا|شاهد)[\s.\u2026,:،\-]*/u, '').trim(); if (y === x) break; x = y; } return x.replace(/\s+/g, ' ').trim(); };
         const catOf = (h, cards) => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov) || /محافظة|مركز |الوحدة المحلية/.test(t)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; if (/مصر|السيسي|مدبولي|وزير|وزارة|مجلس الوزراء|مجلس النواب|القاهرة|الجيزة|الإسكندرية/.test(t)) return 0; return 1; };
         const fb = (cards, n) => { const c = cards.find(x => x.n === n); return c && c.summary ? c.summary : (c ? c.title : ''); };
-        const expandOne = async (cards, h) => {
+        const expandOne = async (cards, h, strict) => {
           const c = cards.find(x => x.n === h.n);
           const pB = 'أنت محرر أخبار في الإذاعة المصرية بأسلوب نشرة البرنامج العام. اكتب الخبر في قسم «الأنباء بالتفصيل» بصيغة الماضي، من جملتين إلى خمس جمل متصلة، فصحى إذاعية رسمية.\n\nقواعد صارمة:\n١. اكتب من نص المصدر نفسه لا من عنوانه، واحتفظ بكل رقم ومبلغ ونسبة وتاريخ ومكان واسم وصفة وردت في المصدر، واكتب الأرقام بالحروف (عشرة في المائة، مائتين، ألفين وعشرة).\n٢. الفاعل الحقيقي أولا مع فعل خبري ملموس: بحث، أشاد، استعرض، أكد، أعلن، وافق، أصدر، افتتح، أوضح، أشار، قرر، وصل، وقّع، تفقد. ممنوع: يراهن، يتجه إلى، يهدف إلى، تتسع، يسعى، يسلط الضوء على، يعكس، يجسد، يشهد، يلقي الضوء.\n٣. سلسلة الجمل: جملة تفتح بالفاعل وفعله، ثم «و + نفس الفاعل» تكملة لنفس الحدث، ثم «كما + نفس الفاعل» تفصيلة إضافية، ولو فيه طرف تانٍ اختم بـ «من جانبه،» باسمه ومنصبه.\n٤. بعد ذكر المسؤول الأول بلقبه الكامل، لا تعيد اسمه ولقبه: استخدم «وأوضح» أو «وأضاف» أو «وأشار» فقط.\n٥. ممنوع كلمات الرأي والتحليل: مستقبل، تداعيات، مخاطر، أهمية كبيرة، خطوة مهمة، دور محوري، يراهن، مشهد، مساعٍ، يعكس. ممنوع التعداد والنقاط والإيموجي والحروف الأجنبية.\n٦. لا تختلق اسما ولا رقما ولا تصريحا ولا مكانا ولا تاريخا. لو المصدر ناقص اكتب الموجود فقط.\n\nمثال الأسلوب المطلوب (انسخ إيقاعه لا معلوماته):\n«بحث الرئيس عبد الفتاح السيسي مع نائب رئيس الوزراء الإيطالي التعاون بين البلدين في مختلف المجالات. وأشاد الرئيس خلال جلسة مباحثاته مع المسؤول الإيطالي بمستوى العلاقات الثنائية، كما استعرض جهود مصر في دعم الاستقرار الإقليمي. من جانبه، أعرب نائب رئيس الوزراء الإيطالي عن تقديره للدور المصري في المنطقة.»\n\nمثال مرفوض: «مصر تتجه إلى توسيع استخدام التقنيات، ويهدف هذا التوجه الاستراتيجي إلى الحد من الحوادث.»\nبديله المقبول: «أعلن وزير النقل أن الوزارة بدأت تركيب كاميرات ذكية على مئات الكيلومترات من الطرق السريعة. وأوضح أن المرحلة الأولى تشمل عدة محافظات، كما أشار إلى أن التشغيل التجريبي يبدأ الشهر المقبل.»\n\nالعنوان: ' + h.line + '\nالمصدر: [' + (c ? c.source : '') + '] ' + (c ? c.title : '') + (c && c.summary ? ' — ' + c.summary : '');
-          const t = await gemini(pB, 0.35, false, null, PREF).catch(() => '');
+          const pB2 = strict ? (pB + '\n\nتحذير: نسختك السابقة استخدمت فعلا أو كلمة ممنوعة. أعد الصياغة بفعل ملموس فقط (أعلن، أكد، أوضح، أشار، افتتح، وافق، قرر، وقّع) وبلا كلمات رأي أو تحليل، وابدأ بالفاعل في الماضي.') : pB;
+          const t = await gemini(pB2, 0.35, false, null, PREF).catch(() => '');
           return { n: h.n, text: String(t || '').replace(/^#+\s*/, '').trim() };
         };
         if (b.stage === 'expand') {
@@ -324,6 +325,9 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           let exp = await Promise.all(hs.map(h => expandOne(all, h)));
           const bad = e => !e.text || latin(e.text);
           const miss = exp.filter(bad);
+          const BANNED = /تتجه|بهدف|يراهن|يسلط الضوء|يعكس|يجسد|يشهد|تتسع|يسعى|مستقبل|تداعيات|مخاطر/;
+          const soft = exp.filter(e => e.text && !latin(e.text) && BANNED.test(e.text));
+          if (soft.length) { const re2 = await Promise.all(soft.map(e => expandOne(all, hs.find(h => h.n === e.n), true))); const m2 = new Map(re2.map(a => [a.n, a.text])); exp = exp.map(e => { const nv = m2.get(e.n); return (nv && !latin(nv) && !BANNED.test(nv)) ? { n: e.n, text: nv } : e; }); }
           if (miss.length) { const again = await Promise.all(miss.map(e => expandOne(all, hs.find(h => h.n === e.n)))); const am = new Map(again.map(a => [a.n, a.text])); exp = exp.map(e => bad(e) ? { n: e.n, text: (am.get(e.n) && !latin(am.get(e.n))) ? am.get(e.n) : fb(all, e.n) } : e); }
           return send(res, 200, { stage: 'expand', blocks: exp.map(e => ({ n: e.n, text: e.text })), model: globalThis.__LASTMODEL || '' });
         }
@@ -333,13 +337,20 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         const docsIn = [{ key: 'main', title: 'الفترة الإخبارية', cards: main.length ? main : all }];
         if (wMode === 'separate' && wCards.length) docsIn.push({ key: 'weather', title: 'نشرة الطقس', cards: wCards });
         if (sMode === 'separate' && sCards.length) docsIn.push({ key: 'sports', title: 'نشرة الرياضة', cards: sCards });
-        const docs = [];
+        const docs = []; let HEAD_FELL_BACK = false;
         for (const d of docsIn) {
           const list = d.cards.map(c => `${c.n}) [${c.source}] ${c.title}${c.summary ? ' — ' + c.summary : ''}`).join('\n');
           const pA = 'أنت محرر أخبار في إذاعة مصرية بأسلوب نشرة البرنامج العام. المطلوب: ' + kindTxt + '. اكتب عناوين قسم «عناوين النشرة» بصيغة المضارع.\n\nقواعد:\n١. كل عنوان حدث واحد فقط: فاعل + فعل + مفعول أو تفصيلة. ممنوع جمع موضوعين في عنوان واحد.\n٢. من ست إلى اثنتي عشرة كلمة، سطر واحد، بدون ترقيم وبدون نقطة أو علامات ترقيم في الآخر.\n٣. فعل خبري ملموس: يبحث، يؤكد، يعلن، يوافق، يصدر، يفتتح، يوقّع، يقرر، يصل، يوضح، يشيد، يستعرض، يتفقد. ممنوع: يراهن، يتجه إلى، يهدف إلى، يسلط الضوء على، يعكس، يجسد، يشهد، تتسع، يسعى، يلقي الضوء.\n٤. ممنوع: مستقبل، تداعيات، مخاطر، حصاد، مساعٍ، مشهد، حوار مفتوح، على طريقة.\n٥. سمِّ الجهة أو المسؤول (وزارة الصحة، وزير الري، مجلس الوزراء، رئيس الحكومة) مش «الصحف» أو «التقارير» أو «المراقبون».\n٦. احذف الكلمات الدعائية (اعرف، تفاصيل، بالفيديو، صور، عاجل جدا) ولا تختلق رقما ولا اسما. رتب: الرئاسة والسياسة أولا، ثم الوزارات والاقتصاد، ثم الرياضة، ثم الطقس، ثم محافظة ' + gov + ' في الآخر.\n\nأمثلة مرفوضة ← مقبولة (للصيغة فقط، ولا تنقل منها معلومات أو أرقاما):\n«الصحف البريطانية تسلط الضوء على مستقبل الاتحاد الأوروبي وتداعيات الذكاء الاصطناعي» ← «وزير الخارجية البريطاني يؤكد بقاء بلاده خارج الاتحاد الأوروبي»\n«مصر تتجه إلى توسيع استخدام تقنيات الذكاء الاصطناعي في الطرق» ← «وزارة النقل تعلن تركيب كاميرات ذكية على مئات الكيلومترات من الطرق»\n«إيلون ماسك يراهن على مستقبل تسلا عبر الروبوتات» ← «شركة تسلا تعلن بدء إنتاج الروبوتات الشبيهة بالبشر في مصنعها»\n\nالأخبار المتاحة:\n' + list + '\n\nأعد JSON فقط بهذا الشكل: {"headlines":[{"n":رقم الخبر,"line":"العنوان"}]}';
-          let hs = [];
-          try { const o = JSON.parse((await gemini(pA, 0.4, true, null, PREF)).replace(/^```json|```$/g, '').trim()); hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: clean(h.line) })).filter(h => h.line && d.cards.some(c => c.n === h.n) && !latin(h.line)); } catch { hs = []; }
-          if (!hs.length) hs = d.cards.filter(c => !latin(c.title)).map(c => ({ n: c.n, line: clean(c.title) }));
+          let hs = []; let fellBack = false;
+          for (let att = 0; att < 2 && !hs.length; att++) {
+            try {
+              const pAa = att === 0 ? pA : (pA + '\n\nمهم: أعد كائن JSON صالح فقط بلا أي كلام قبله أو بعده، وبلا شرح ولا أمثلة، وبالعناوين المصاغة من عندك لا المنسوخة من المصادر.');
+              const o = JSON.parse((await gemini(pAa, att === 0 ? 0.4 : 0.25, true, null, PREF)).replace(/^```json|```$/g, '').trim());
+              hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: clean(h.line) })).filter(h => h.line && d.cards.some(c => c.n === h.n) && !latin(h.line));
+            } catch { hs = []; }
+          }
+          if (!hs.length) { hs = d.cards.filter(c => !latin(c.title)).map(c => ({ n: c.n, line: clean(c.title) })); fellBack = true; }
+          if (fellBack) HEAD_FELL_BACK = true;
           hs = hs.slice(0, 8);
           hs = hs.map((h, i) => ({ h, i, r: catOf(h, d.cards) })).sort((a, b2) => a.r - b2.r || a.i - b2.i).map(x => x.h);
           const head = (d.key === 'main' ? 'الفترة الإخبارية الأولي' : d.title) + '\n' + dateLine + '\nإعداد ' + who;
@@ -347,7 +358,7 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           const close = d.key === 'main' ? closeMain : closeFor(d.title);
           docs.push({ key: d.key, title: d.title, head, open, close, dateLine, headlines: hs.map(h => ({ n: h.n, line: h.line, cat: catOf(h, d.cards) })) });
         }
-        return send(res, 200, { stage: 'headlines', kind, dateLine, docs, gov, weatherCards: wCards.length, sportsCards: sCards.length, model: globalThis.__LASTMODEL || '' });
+        return send(res, 200, { stage: 'headlines', kind, dateLine, docs, gov, weatherCards: wCards.length, sportsCards: sCards.length, model: globalThis.__LASTMODEL || '', warn: HEAD_FELL_BACK ? 'العناوين اتكتبت من عناوين المصادر زي ما هي لأن الموديل ما رجعش عناوين صالحة. راجعها أو أعد التوليد.' : '' });
       }
       if (url.pathname === '/api/news' && b.mode === 'compose') {
         const cs = (Array.isArray(b.cards) ? b.cards : []).slice(0, 15).map((c, n) => ({ n: n + 1, ref: c.ref, source: String(c.source || '').slice(0, 80), title: String(c.title || '').slice(0, 300), summary: String(c.summary || '').slice(0, 500) }));
