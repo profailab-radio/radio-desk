@@ -49,6 +49,27 @@ async function keyPool() {
   const dead = (globalThis.__DEAD ||= new Map());
   return list.filter(k => k.value && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000));
 }
+async function openaiPool() {
+  let stored = [];
+  try { stored = JSON.parse(await kvGet('keys')) || []; } catch { stored = []; }
+  const dead = (globalThis.__DEAD ||= new Map());
+  return stored.filter(k => k.on && k.provider === 'openai' && k.value && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000))
+    .map(k => ({ id: k.id, label: k.label, value: k.value }));
+}
+const OAMODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
+async function openaiCall(prompt, temperature, json, kk) {
+  const body = { model: OAMODEL, messages: [{ role: 'user', content: prompt }], temperature };
+  if (json) body.response_format = { type: 'json_object' };
+  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + kk.value }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000),
+  }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: e.message } }) }));
+  const j = await r.json();
+  if (r.ok) {
+    if (kk.id !== 'env') { fetch(process.env.KV_REST_API_URL, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.KV_REST_API_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(['SET', 'keylast', kk.label]) }).catch(() => {}); }
+    return { ok: true, text: j.choices?.[0]?.message?.content || '' };
+  }
+  return { ok: false, status: r.status, msg: String(j.error?.message || r.status).slice(0, 120) };
+}
 async function gemini(prompt, temperature = 0.8, json = false, audio = null) {
   const POOL = await keyPool();
   if (!POOL.length) throw new Error('NO_KEY');
@@ -75,6 +96,14 @@ async function gemini(prompt, temperature = 0.8, json = false, audio = null) {
     if (Date.now() - T0 > (audio ? 40000 : 22000)) break;
   }
   if (Date.now() - T0 > (audio ? 40000 : 22000)) break;
+  }
+  if (!audio) {
+    for (const kk of await openaiPool()) {
+      const o = await openaiCall(prompt, temperature, json, kk);
+      if (o.ok) return o.text;
+      if ([401, 403, 429].includes(o.status)) { (globalThis.__DEAD ||= new Map()).set(kk.id, Date.now()); continue; }
+      lastErr = (lastErr === 'LLM error' ? '' : lastErr + ' | ') + 'openai: ' + o.msg;
+    }
   }
   throw new Error(lastErr);
 }
