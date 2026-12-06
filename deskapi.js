@@ -35,6 +35,48 @@ export const ACTS = { edit: 'تحرير الأخبار', submit: 'إرسال ل�
 const DEF = { prep: ['edit', 'submit'], editor: ['edit', 'submit', 'rundown', 'sources', 'templates', 'invite'], reviewer: ['approve', 'invite'], chief: ['approve', 'sensitive', 'rundown', 'sources', 'templates', 'invite'], anchor: ['templates'], director: ['rundown', 'invite'], admin: Object.keys(ACTS) };
 const FEED_NAMES = ['اليوم السابع', 'المصري اليوم', 'سكاي نيوز عربية', 'الجزيرة نت', 'بي بي سي عربي', 'سي إن إن بالعربية', 'BBC World'];
 
+const TYPE_AR = { national: 'قومي', world: 'عالمي', gov: 'محافظات', weather: 'طقس', sports: 'رياضة' };
+const TYPE_REG = { national: 'eg', world: 'world', gov: 'eg', weather: 'eg', sports: 'ar' };
+const BUILTIN = [
+  { name: 'اليوم السابع', url: 'https://www.youm7.com/rss/SectionRss?SectionID=65', type: 'national' },
+  { name: 'المصري اليوم', url: 'https://www.almasryalyoum.com/rss/rssfeeds', type: 'national' },
+  { name: 'سكاي نيوز عربية', url: 'https://www.skynewsarabia.com/web/rss', type: 'world' },
+  { name: 'الجزيرة نت', url: 'https://www.aljazeera.net/aljazeerarss/a7c186be-1baa-4bd4-9d80-a84db769f779/73d0e1b4-532f-45ef-b135-bfdff8b8cab9', type: 'world' },
+  { name: 'بي بي سي عربي', url: 'https://feeds.bbci.co.uk/arabic/rss.xml', type: 'world' },
+  { name: 'سي إن إن بالعربية', url: 'https://arabic.cnn.com/rss', type: 'world' },
+  { name: 'BBC World', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', type: 'world' },
+];
+async function feedsAll() {
+  const a = J(await kv('GET', 'feeds'));
+  if (Array.isArray(a) && a.length) return a;
+  const seed = BUILTIN.map((f, i) => ({ id: 'b' + i, name: f.name, url: f.url, type: f.type, region: TYPE_REG[f.type] || 'world', on: true, custom: false }));
+  await kv('SET', 'feeds', JSON.stringify(seed));
+  return seed;
+}
+export async function sourcesOn() {
+  const a = await feedsAll();
+  return a.filter(f => f.on && /^https?:\/\//i.test(f.url || '')).map(f => ({ name: f.name, url: f.url, type: f.type || 'world', region: f.region || TYPE_REG[f.type] || 'world' }));
+}
+function xmlTitles(xml, max) {
+  const s = String(xml || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  const out = []; const re = /<title[^>]*>([\s\S]*?)<\/title>/gi; let m;
+  while ((m = re.exec(s)) && out.length < max + 1) {
+    const t = m[1].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    if (t) out.push(t);
+  }
+  return out.slice(1);
+}
+async function testFeed(url) {
+  if (!/^https?:\/\//i.test(url)) bad('رابط المصدر لازم يبدأ بـ http');
+  let r;
+  try { r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(9000) }); }
+  catch { bad('مش قادر أوصل للرابط ده. اتأكد من العنوان'); }
+  if (!r.ok) bad('الرابط رجّع ' + r.status + '. اتأكد إنه رابط RSS صحيح');
+  const titles = xmlTitles(await r.text(), 3);
+  if (!titles.length) bad('مفيش عناوين في الرابط ده. لازم يكون RSS أو Atom');
+  return titles.slice(0, 3);
+}
+
 class HttpErr extends Error { constructor(code, msg, extra) { super(msg); this.code = code; this.extra = extra; } }
 const bad = (m, c = 400, x) => { throw new HttpErr(c, m, x); };
 
@@ -106,11 +148,11 @@ export async function deskApi(req, b, ip) {
 
   switch (op) {
     case 'boot': {
-      const src = J(await kv('GET', 'sources')); const t = await kv('HGETALL', 'tpl') || []; const tpls = [];
+      const src = J(await kv('GET', 'sources')); const fl = await feedsAll(); const t = await kv('HGETALL', 'tpl') || []; const tpls = [];
       for (let i = 1; i < t.length; i += 2) { const x = J(t[i]); if (x && (u.role === 'admin' || !x.owner || x.owner === u.username)) tpls.push(x); }
       tpls.sort((a, b) => (a.owner === u.username ? 0 : 1) - (b.owner === u.username ? 0 : 1) || (a.created || 0) - (b.created || 0));
       const tplSel = await kv('GET', 'tsel:' + u.username);
-      return { user: pub(u, perms), perms, roles: ROLES, acts: ACTS, feeds: FEED_NAMES, sources: Array.isArray(src) ? src : FEED_NAMES, gov: (await kv('GET', 'gov')) || 'الوادي الجديد', selfApp: (await kv('GET', 'selfapp')) || 'admin',
+      return { user: pub(u, perms), perms, roles: ROLES, acts: ACTS, feeds: FEED_NAMES, feedList: fl, typeLabels: TYPE_AR, sources: fl.filter(f => f.on).map(f => f.name), gov: (await kv('GET', 'gov')) || 'الوادي الجديد', selfApp: (await kv('GET', 'selfapp')) || 'admin',
         keys: (J(await kv('GET', 'keys')) || []).map(k => ({ id: k.id, provider: k.provider, label: k.label, mask: k.value ? String(k.value).slice(0, 4) + '…' + String(k.value).slice(-4) : '', on: !!k.on })), keyLast: (await kv('GET', 'keylast')) || '', tpls, tplSel: tplSel || '' };
     }
     case 'logout': { const t = String(req.headers['x-session'] || ''); await kv('DEL', 's:' + t); return { ok: true }; }
@@ -151,6 +193,21 @@ export async function deskApi(req, b, ip) {
     case 'key.toggle': { need(perms, u, 'users'); const a = J(await kv('GET', 'keys')) || []; const k = a.find(x => x.id === strip(b.id, 40)); if (!k) bad('المفتاح غير موجود', 404); k.on = !!b.on; await kv('SET', 'keys', JSON.stringify(a)); return { ok: true }; }
     case 'selfapp.set': { need(perms, u, 'users'); const v = b.selfApp === 'all' ? 'all' : 'admin'; await kv('SET', 'selfapp', v); return { selfApp: v }; }
     case 'gov.set': { need(perms, u, 'sources'); const g = strip(b.gov, 40).trim() || 'الوادي الجديد'; await kv('SET', 'gov', g); return { gov: g }; }
+    case 'src.list': { return { feeds: await feedsAll(), typeLabels: TYPE_AR }; }
+    case 'src.test': { need(perms, u, 'sources'); return { titles: await testFeed(strip(b.url, 500).trim()) }; }
+    case 'src.add': {
+      need(perms, u, 'sources');
+      const name = strip(b.name, 60).trim(), url = strip(b.url, 500).trim(), type = Object.keys(TYPE_AR).includes(b.type) ? b.type : 'world';
+      if (!name) bad('اكتب اسم المصدر');
+      const a = await feedsAll();
+      if (a.some(f => f.url === url)) bad('المصدر ده مضاف بالفعل');
+      const titles = await testFeed(url);
+      a.push({ id: crypto.randomBytes(4).toString('hex'), name, url, type, region: TYPE_REG[type], on: true, custom: true, addedBy: u.name, addedAt: Date.now() });
+      await kv('SET', 'feeds', JSON.stringify(a));
+      return { feeds: a, titles };
+    }
+    case 'src.toggle': { need(perms, u, 'sources'); const a = await feedsAll(); const f = a.find(x => x.id === strip(b.id, 40)); if (!f) bad('المصدر غير موجود', 404); f.on = !!b.on; await kv('SET', 'feeds', JSON.stringify(a)); return { feeds: a }; }
+    case 'src.del': { need(perms, u, 'sources'); const a = (await feedsAll()).filter(x => x.id !== strip(b.id, 40)); await kv('SET', 'feeds', JSON.stringify(a)); return { feeds: a }; }
     case 'sources.set': { need(perms, u, 'sources'); const a = (Array.isArray(b.sources) ? b.sources : []).filter(n => FEED_NAMES.includes(n)); await kv('SET', 'sources', JSON.stringify(a)); return { sources: a }; }
     case 'tpl.save': {
       need(perms, u, 'templates'); const t = b.tpl || {}; const id = /^[a-z0-9]{4,20}$/.test(t.id || '') ? t.id : crypto.randomBytes(5).toString('hex');
