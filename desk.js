@@ -135,6 +135,7 @@ function cardsHtml() {
   <p class="dk-note">المصادر المفعلة: ${esc((B.sources || []).join('، ') || 'لا شيء')} ${can('sources') ? '(يعدلها من صفحة الإدارة)' : ''}</p>
   <div class="row" style="margin-top:8px"><button class="btn" data-a="fetch">${S.busyMsg === 'fetch' ? 'جاري الجلب...' : 'جلب الأخبار'}</button><button class="btn g" data-a="manual">إدخال مصدر يدويا</button></div>
   ${S.fetched ? `<p class="dk-note">آخر جلب: ${cairoMs(Date.parse(S.fetched))} (القاهرة) · ${S.cards.length} مادة في ${S.clusters.length} حدث</p>` : ''}
+  ${S.thin ? `<div class="dk-warn">${esc(S.thin)}</div>` : ''}
   ${S.manual ? `<div class="dk-card"><b>مصدر يدوي (بيان أو خبر منشور)</b><div class="dk-g"><div><label class="l">العنوان</label><input id="mn_t"></div><div><label class="l">الجهة الناشرة</label><input id="mn_s"></div><div><label class="l">رابط المادة الأصلية (إن وُجد)</label><input id="mn_l" style="direction:ltr;text-align:left"></div><div><label class="l">وقت النشر (بتوقيت جهازك)</label><input id="mn_d" type="datetime-local"></div></div><label class="l" style="margin-top:8px">نص المادة أو مقتطف منها</label><textarea id="mn_x" style="min-height:90px"></textarea><div class="row" style="margin-top:8px"><button class="btn s" data-a="manualadd">أضف البطاقة</button><button class="btn g s" data-a="manual">إلغاء</button></div></div>` : ''}</div>`;
   if (!S.cards.length) h += '<div class="empty" style="margin-top:12px">لم تُجلب أخبار بعد. اضغط جلب الأخبار أو أدخل مصدرا يدويا.</div>';
   list.forEach(c => {
@@ -263,7 +264,9 @@ async function doFetch() {
   try {
     const r = await post('news', { mode: 'cards', sources: S.boot.sources });
     const keep = S.cards.filter(c => c.manual); S.cards = keep.concat(r.cards); S.clusters = cluster(S.cards); S.fetched = r.fetchedAt; S.sel.clear();
-    if (r.failed) toast('تعذر جلب ' + r.failed + ' من المصادر الآن، والباقي ظاهر. يمكنك إدخال مصدر يدويا', true);
+    S.thin = r.thin ? (r.msg || '') : '';
+    if (r.thin) toast(r.msg || 'الأخبار اللي عدّت الفلتر قليلة', true);
+    else if (r.failed) toast('تعذر جلب ' + r.failed + ' من المصادر الآن، والباقي ظاهر. يمكنك إدخال مصدر يدويا', true);
   } catch (e) { toast(e.message, true); }
   S.busyMsg = ''; render();
 }
