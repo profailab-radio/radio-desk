@@ -49,7 +49,7 @@ async function gemini(prompt, temperature = 0.8, json = false, audio = null) {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY },
         body: JSON.stringify({ contents: [{ parts: (audio ? [{ inline_data: { mime_type: audio.mime, data: audio.data } }] : []).concat([{ text: prompt }]) }], generationConfig }),
-        signal: AbortSignal.timeout(audio ? 50000 : 28000),
+        signal: AbortSignal.timeout(audio ? 50000 : 18000),
       }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: e.message } }) }));
       const j = await r.json();
       if (r.ok) return j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
@@ -57,7 +57,7 @@ async function gemini(prompt, temperature = 0.8, json = false, audio = null) {
       if (r.status === 400 && think) continue;
       break;
     }
-    if (Date.now() - T0 > (audio ? 40000 : 30000)) break;
+    if (Date.now() - T0 > (audio ? 40000 : 22000)) break;
   }
   throw new Error(lastErr);
 }
