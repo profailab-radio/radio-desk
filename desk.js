@@ -166,12 +166,26 @@ function bulHtml() {
 }
 async function makeBulletin() {
   const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return;
-  if (cl.length > 14) { toast('الحد 14 خبرا في النشرة الواحدة', true); return; }
+  if (cl.length > 8) { toast('الحد 8 أخبار في النشرة الواحدة', true); return; }
   S.busyMsg = 'bul'; render();
   try {
     const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') }));
-    const r = await post('news', { mode: 'bulletin', cards, name: (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports });
-    S.bul = { text: r.text, head: r.head, dateLine: r.dateLine, extra: r.extra || [], cards, warn: r.warn || [] };
+    const base = { mode: 'bulletin', cards, name: (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
+    const a = await post('news', Object.assign({ stage: 'headlines' }, base));
+    const docs = [];
+    for (const d of (a.docs || [])) {
+      const blocks = [];
+      for (let i = 0; i < d.headlines.length; i += 4) {
+        const r = await post('news', Object.assign({ stage: 'expand', headlines: d.headlines.slice(i, i + 4) }, base));
+        blocks.push(...(r.blocks || []));
+      }
+      const got = new Map(blocks.map(x => [x.n, x.text]));
+      const lines = d.headlines.map(h => h.line);
+      const bl = d.headlines.map(h => '#' + (got.get(h.n) || ''));
+      docs.push({ title: d.title, text: d.head + '\n\n' + lines.join('\n\n') + '\n\n' + bl.join('\n\n') });
+    }
+    if (!docs.length) throw new Error('تعذر توليد النشرة، حاول تاني');
+    S.bul = { text: docs[0].text, head: docs[0].text.split('\n')[0], dateLine: a.dateLine, extra: docs.slice(1).map(x => ({ title: x.title, text: x.text })), cards, warn: [] };
   } catch (e) { toast(e.message, true); }
   S.busyMsg = ''; render();
 }
