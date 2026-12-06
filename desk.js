@@ -157,72 +157,63 @@ function cardsHtml() {
 }
 function bulHtml() {
   const b = S.bul;
-  return `<div class="panel" style="margin-top:12px"><h2 class="h">النشرة المولدة</h2><p class="sub">${esc(b.head.split('\n').slice(0, 1)[0])} · ${esc(b.dateLine)} · ${b.cards.length} خبرا${(b.extra || []).length ? ' · ' + b.extra.length + ' مادة منفصلة' : ''}</p>
-  <div class="dk-card" style="white-space:pre-wrap;line-height:2;font-size:15px">${esc(b.text)}</div>
-  ${(b.extra || []).map(x => `<h3 style="margin:16px 0 6px">${esc(x.title)}</h3><div class="dk-card" style="white-space:pre-wrap;line-height:2;font-size:15px">${esc(x.text)}</div>`).join('')}
-  ${b.warn && b.warn.length ? `<p class="dk-note">${esc(b.warn.join(' · '))}</p>` : ''}
-  <div class="row" style="margin-top:10px"><button class="btn" data-a="bulsend">${S.busyMsg === 'bul' ? 'جاري الإرسال...' : 'أرسل للمراجعة'}</button><button class="btn g s" data-a="bul">توليد من جديد</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
+  const docs = b.docs || [];
+  const pending = b.total ? Math.max(0, b.total - b.done) : 0;
+  const body = docs.map((d, ix) => {
+    const txt = d.head + '\n\n' + d.items.map(i => i.line).join('\n\n') + '\n\n' + d.items.map(i => '#' + (i.text || '…')).join('\n\n');
+    return `<h3 style="margin:16px 0 6px">${esc(d.title === 'الفترة الإخبارية' ? 'الفترة الإخبارية' : d.title)}</h3><div class="dk-card" style="white-space:pre-wrap;line-height:2;font-size:15px">${esc(txt)}</div>`;
+  }).join('');
+  return `<div class="panel" style="margin-top:12px"><h2 class="h">النشرة المولدة</h2>
+  ${b.msg ? `<p class="dk-note">${esc(b.msg)}</p><div style="height:6px;background:#2a2a2a;border-radius:3px;overflow:hidden;margin-bottom:10px"><div style="height:100%;width:${b.total ? Math.round(b.done * 100 / b.total) : 5}%;background:#f0a500;transition:width .3s"></div></div>` : ''}
+  ${b.err ? `<div class="dk-warn">تعذر توليد النشرة: ${esc(b.err)}</div>` : ''}
+  ${body}
+  ${pending && !b.err ? `<p class="dk-note">لسه بيتم كتابة ${pending} خبر…</p>` : ''}
+  <div class="row" style="margin-top:10px">${!b.err && !pending ? `<button class="btn" data-a="bulsend">${S.busyMsg === 'bul' ? 'جاري الإرسال...' : 'أرسل للمراجعة'}</button>` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
   <p class="dk-note">ما بيتنشرش حاجة قبل اعتماد المراجع، زي أي خبر.</p></div>`;
 }
 async function makeBulletin() {
   const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return;
   if (cl.length > 8) { toast('الحد 8 أخبار في النشرة الواحدة', true); return; }
-  S.busyMsg = 'bul'; render();
+  S.busyMsg = 'bul'; S.bul = { docs: [], done: 0, total: 0, msg: 'جاري تجهيز العناوين...', err: '' }; render();
+  const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') }));
+  const base = { mode: 'bulletin', cards, name: (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
+  const once = (p) => post('news', p);
+  const twice = async (p) => { try { return await once(p); } catch (e) { return await once(p); } };
   try {
-    const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') }));
-    const base = { mode: 'bulletin', cards, name: (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
-    const a = await post('news', Object.assign({ stage: 'headlines' }, base));
-    const docs = [];
-    for (const d of (a.docs || [])) {
-      const blocks = [];
-      for (let i = 0; i < d.headlines.length; i += 4) {
-        const r = await post('news', Object.assign({ stage: 'expand', headlines: d.headlines.slice(i, i + 4) }, base));
-        blocks.push(...(r.blocks || []));
+    const a = await twice(Object.assign({ stage: 'headlines' }, base));
+    const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, text: '' })) }));
+    if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
+    S.bul = { docs, dateLine: a.dateLine, cards, done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
+    render();
+    for (const d of docs) {
+      for (let i = 0; i < d.items.length; i += 4) {
+        const batch = d.items.slice(i, i + 4);
+        S.bul.msg = 'جاري كتابة الأخبار ' + (S.bul.done + 1) + ' إلى ' + Math.min(S.bul.done + batch.length, S.bul.total) + ' من ' + S.bul.total + '...';
+        render();
+        let r = null;
+        try { r = await twice(Object.assign({ stage: 'expand', headlines: batch.map(x => ({ n: x.n, line: x.line })) }, base)); } catch (e) { r = null; }
+        const got = new Map(((r && r.blocks) || []).map(x => [x.n, x.text]));
+        batch.forEach(x => { x.text = got.get(x.n) || ''; });
+        S.bul.done += batch.length; S.bul.msg = ''; render();
       }
-      const got = new Map(blocks.map(x => [x.n, x.text]));
-      const lines = d.headlines.map(h => h.line);
-      const bl = d.headlines.map(h => '#' + (got.get(h.n) || ''));
-      docs.push({ title: d.title, text: d.head + '\n\n' + lines.join('\n\n') + '\n\n' + bl.join('\n\n') });
     }
-    if (!docs.length) throw new Error('تعذر توليد النشرة، حاول تاني');
-    S.bul = { text: docs[0].text, head: docs[0].text.split('\n')[0], dateLine: a.dateLine, extra: docs.slice(1).map(x => ({ title: x.title, text: x.text })), cards, warn: [] };
-  } catch (e) { toast(e.message, true); }
-  S.busyMsg = ''; render();
+    const empty = S.bul.docs.reduce((s, d) => s + d.items.filter(x => !x.text).length, 0);
+    if (empty === S.bul.total) S.bul.err = 'الخدمة ما رجعتش أي نص. جرّب تاني بعد شوية.';
+    else if (empty) S.bul.warn = 'فيه ' + empty + ' خبر من غير تفصيل، هيتكتب بنص المصدر.';
+  } catch (e) { S.bul.err = e.message || 'تعذر توليد النشرة'; }
+  S.busyMsg = ''; if (S.bul) S.bul.msg = ''; render();
 }
 async function sendBulletin() {
-  const b = S.bul; if (!b) return;
+  const b = S.bul; if (!b || !b.docs) return;
   S.busyMsg = 'bul'; render();
   try {
     const srcs = b.cards.map(c => ({ source: c.source, title: c.title, iso: '', manual: false }));
-    const docs = [{ title: 'نشرة أخبار — ' + b.dateLine, text: b.text }].concat((b.extra || []).map(x => ({ title: x.title + ' — ' + b.dateLine, text: x.text })));
-    for (const d of docs) await D('item.save', { f: { title: d.title, text: d.text, attr: sugAttr('press', srcs), kind: 'press', verify: 'unverified', sensitive: false, headline: false, sources: srcs, warn: b.warn || [] } });
-    S.bul = null; S.sel.clear(); await refresh(); S.tab = 'items'; toast('تم إنشاء ' + docs.length + ' مسودة للمراجعة');
-  } catch (e) { toast(e.message, true); }
-  S.busyMsg = ''; render();
-}
-async function doFetch() {
-  S.busyMsg = 'fetch'; render();
-  try {
-    const r = await post('news', { mode: 'cards', sources: S.boot.sources });
-    const keep = S.cards.filter(c => c.manual); S.cards = keep.concat(r.cards); S.clusters = cluster(S.cards); S.fetched = r.fetchedAt; S.sel.clear();
-    if (r.failed) toast('تعذر جلب ' + r.failed + ' من المصادر الآن، والباقي ظاهر. يمكنك إدخال مصدر يدويا', true);
-  } catch (e) { toast(e.message, true); }
-  S.busyMsg = ''; render();
-}
-async function makeItems(ai) {
-  const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return; if (cl.length > 15) { toast('الحد 15 خبرا في المرة الواحدة', true); return; }
-  S.busyMsg = 'make'; render(); const tpl = activeTpl();
-  try {
-    let lines = [];
-    if (ai) { const r = await post('news', { mode: 'compose', lang: S.lang, rules: tpl && tpl.approved ? tpl.rules : '', cards: cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') })) }); lines = r.lines; }
-    for (let i = 0; i < cl.length; i++) {
-      const c = cl[i], m = c.members[0], ln = ai ? lines.find(x => x.ref === i) : null;
-      const srcs = c.members.map(x => ({ source: x.source, title: x.title, link: x.link, iso: x.iso, manual: !!x.manual }));
-      const text = ln && ln.text ? ln.text : (m.summary || m.title); const warn = ln ? ln.warn : [];
-      if (c.conf) warn.push('اختلاف محتمل في الأرقام بين التغطيات');
-      await D('item.save', { f: { title: m.title, text, attr: sugAttr('press', srcs), kind: 'press', verify: 'unverified', sensitive: false, headline: false, sources: srcs, warn: ai && ln && ln.text ? warn : warn.concat(ai ? [] : ['نص المصدر كما ورد، لم تُجرَ صياغة'] ) } });
+    for (const d of b.docs) {
+      const txt = d.head + '\n\n' + d.items.map(i => i.line).join('\n\n') + '\n\n' + d.items.map(i => '#' + (i.text || i.line)).join('\n\n');
+      const title = (d.title === 'الفترة الإخبارية' ? 'نشرة أخبار' : d.title) + ' — ' + b.dateLine;
+      await D('item.save', { f: { title, text: txt, attr: sugAttr('press', srcs), kind: 'press', verify: 'unverified', sensitive: false, headline: false, sources: srcs, warn: b.warn ? [b.warn] : [] } });
     }
-    S.sel.clear(); await refresh(); S.tab = 'items'; toast('تم إنشاء ' + cl.length + ' مسودة');
+    S.bul = null; S.sel.clear(); await refresh(); S.tab = 'items'; toast('تم إنشاء المسودة للمراجعة');
   } catch (e) { toast(e.message, true); }
   S.busyMsg = ''; render();
 }
