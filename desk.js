@@ -168,7 +168,7 @@ function bulHtml() {
   ${b.err ? `<div class="dk-warn">تعذر توليد النشرة: ${esc(b.err)}</div>` : ''}
   ${body}
   ${pending && !b.err ? `<p class="dk-note">لسه بيتم كتابة ${pending} خبر…</p>` : ''}
-  <div class="row" style="margin-top:10px">${!b.err && !pending ? `<button class="btn" data-a="bulsend">${S.busyMsg === 'bul' ? 'جاري الإرسال...' : 'أرسل للمراجعة'}</button>` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
+  <div class="row" style="margin-top:10px">${!b.err && b.total > 0 && !pending ? `<button class="btn" data-a="bulsend">${S.busyMsg === 'bul' ? 'جاري الإرسال...' : 'أرسل للمراجعة'}</button>` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
   <p class="dk-note">ما بيتنشرش حاجة قبل اعتماد المراجع، زي أي خبر.</p></div>`;
 }
 async function makeBulletin() {
