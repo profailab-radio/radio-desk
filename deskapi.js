@@ -32,7 +32,7 @@ const J = s => { try { return JSON.parse(s); } catch { return null; } };
 
 export const ROLES = { prep: 'المعدّ', editor: 'المحرر', reviewer: 'المراجع', chief: 'رئيس التحرير', anchor: 'المذيع', director: 'المخرج', admin: 'مدير النظام' };
 export const ACTS = { edit: 'تحرير الأخبار', submit: 'إرسال للمراجعة', approve: 'الاعتماد والإرجاع', sensitive: 'اعتماد العاجل والحساس', rundown: 'الإضافة للرن شيت', sources: 'ضبط المصادر', templates: 'ضبط القوالب', users: 'إدارة المستخدمين', invite: 'إضافة زملاء' };
-const DEF = { prep: ['edit', 'submit'], editor: ['edit', 'submit', 'rundown', 'sources', 'templates', 'invite'], reviewer: ['approve', 'invite'], chief: ['approve', 'sensitive', 'rundown', 'sources', 'templates', 'invite'], anchor: ['invite'], director: ['rundown', 'invite'], admin: Object.keys(ACTS) };
+const DEF = { prep: ['edit', 'submit'], editor: ['edit', 'submit', 'rundown', 'sources', 'templates', 'invite'], reviewer: ['approve', 'invite'], chief: ['approve', 'sensitive', 'rundown', 'sources', 'templates', 'invite'], anchor: ['invite', 'templates'], director: ['rundown', 'invite'], admin: Object.keys(ACTS) };
 const FEED_NAMES = ['اليوم السابع', 'المصري اليوم', 'سكاي نيوز عربية', 'الجزيرة نت', 'بي بي سي عربي', 'سي إن إن بالعربية', 'BBC World'];
 
 class HttpErr extends Error { constructor(code, msg, extra) { super(msg); this.code = code; this.extra = extra; } }
