@@ -59,12 +59,17 @@ export async function sourcesOn() {
 }
 function xmlTitles(xml, max) {
   const s = String(xml || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
-  const out = []; const re = /<title[^>]*>([\s\S]*?)<\/title>/gi; let m;
-  while ((m = re.exec(s)) && out.length < max + 1) {
-    const t = m[1].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
-    if (t) out.push(t);
+  const out = [];
+  const parts = s.split(/<(?:item|entry)[\s>]/i).slice(1);
+  for (const p of parts) {
+    const m = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(p);
+    if (m) {
+      const t = m[1].replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+      if (t) out.push(t);
+    }
+    if (out.length >= max) break;
   }
-  return out.slice(1);
+  return out;
 }
 async function testFeed(url) {
   if (!/^https?:\/\//i.test(url)) bad('رابط المصدر لازم يبدأ بـ http');
