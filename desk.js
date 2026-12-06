@@ -70,14 +70,19 @@ function tabsHtml() {
   T.push(['old', 'نشرة سريعة (بدون مراجعة)']);
   return `<div class="dk-tabs">${T.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}<span class="sp"></span>${S.me ? `<span class="dk-who">${esc(S.me.name)} · ${esc(S.me.roleLabel)}</span><button data-a="logout">خروج</button>` : ''}</div>`;
 }
+let authMode = 'login';
 function loginHtml(why, ns) {
   const u = (ns || '') + 'u', w = (ns || '') + 'p';
-  return `<form class="panel dk-login" autocomplete="on"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l" for="${u}">اسم المستخدم</label><input id="${u}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${w}">كلمة المرور</label><input id="${w}" name="password" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">دخول</button></div><p class="dk-note">الحساب الأول هو admin، وكلمة مروره عند صاحب المنصة. مدير النظام ينشئ باقي الحسابات.</p></form>`;
+  return `<form class="panel dk-login" data-mode="login" autocomplete="on"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l" for="${u}">اسم المستخدم</label><input id="${u}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${w}">كلمة المرور</label><input id="${w}" name="password" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">دخول</button><button class="btn g s" type="button" data-a="tosignup">حساب جديد</button></div><p class="dk-note">معندكش حساب؟ اضغط "حساب جديد" واعمل واحد في دقيقة. الحساب الجديد بيبقى مذيع ويقدر يعمل قوالبه لوحده.</p></form>`;
+}
+function signupHtml(why, ns) {
+  const a = (ns || '') + 'sn', b2 = (ns || '') + 'su', c = (ns || '') + 'sp';
+  return `<form class="panel dk-login" data-mode="signup" autocomplete="on"><h2 class="h">حساب جديد</h2><p class="sub">${why || 'اعمل حسابك بنفسك، وبعدها تقدر تعمل قوالب برامجك وتستخدم ديسك الأخبار.'}</p><label class="l" for="${a}">اسمك</label><input id="${a}" name="name" type="text" autocomplete="name"><label class="l" style="margin-top:10px" for="${b2}">اسم المستخدم (إنجليزي، 3 أحرف على الأقل)</label><input id="${b2}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${c}">كلمة المرور (8 أحرف أو أكثر)</label><input id="${c}" name="password" type="password" autocomplete="new-password" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px">تأكيد كلمة المرور</label><input name="password2" type="password" autocomplete="new-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" type="submit">أنشئ الحساب وادخل</button><button class="btn g s" type="button" data-a="tologin">عندي حساب</button></div><p class="dk-note">اسم المستخدم بحروف إنجليزي وأرقام، ومش متكرر. مدير النظام هو اللي يرقّي حد لمدير أو يوقف حساب.</p></form>`;
 }
 
 function render() {
   const paneOld = S.tab === 'old'; old.style.display = paneOld ? '' : 'none';
-  if (!S.me) { root.innerHTML = tabsHtml() + (paneOld ? '' : loginHtml()); bindTabs(); renderTpl(); return; }
+  if (!S.me) { root.innerHTML = tabsHtml() + (paneOld ? '' : (authMode === 'signup' ? signupHtml() : loginHtml())); bindTabs(); renderTpl(); return; }
   if (S.tab === 'acct' && can('users') && !S.usersLoaded) { S.usersLoaded = 1; loadUsers(); }
   let h = tabsHtml();
   if (S.tab === 'cards') h += cardsHtml(); else if (S.tab === 'items') h += itemsHtml(); else if (S.tab === 'pres') h += presHtml(); else if (S.tab === 'acct') h += acctHtml();
@@ -89,7 +94,7 @@ function bindTabs() {
 root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b, e); });
 root.addEventListener('change', e => { const f = e.target.closest('[data-c]'); if (f) chg(f.dataset.c, f, e); });
 root.addEventListener('input', e => { if (e.target.id === 'cq') { S.f.q = e.target.value; } });
-document.addEventListener('submit', e => { const f = e.target && e.target.closest && e.target.closest('form.dk-login'); if (!f) return; e.preventDefault(); act('login', f.querySelector('[data-a=login]') || f); }, true);
+document.addEventListener('submit', e => { const f = e.target && e.target.closest && e.target.closest('form.dk-login'); if (!f) return; e.preventDefault(); act(f.dataset.mode === 'signup' ? 'signup' : 'login', f); }, true);
 
 async function refresh() { try { const r = await D('items.list'); S.items = r.items; } catch (e) { if (e.status !== 401) toast(e.message, true); } }
 async function boot() {
@@ -249,6 +254,21 @@ function acctHtml() {
 // ---------- actions ----------
 async function act(a, el) {
   const id = el && el.dataset.id;
+  if (a === 'tosignup') { authMode = 'signup'; render(); renderTpl(); return; }
+  if (a === 'tologin') { authMode = 'login'; render(); renderTpl(); return; }
+  if (a === 'signup') return guard(async () => {
+    const form = (el && el.closest && el.closest('form.dk-login')) || root.querySelector('form.dk-login');
+    if (!form) return;
+    const v = n => { const x = form.querySelector('[name=' + n + ']'); return x ? x.value : ''; };
+    const name = v('name').trim(), username = v('username').trim().toLowerCase(), password = v('password'), password2 = v('password2');
+    if (!name) { toast('اكتب اسمك', true); return; }
+    if (!/^[a-z0-9_.-]{3,30}$/.test(username)) { toast('اسم المستخدم 3 إلى 30 حرفا إنجليزيا أو أرقاما', true); return; }
+    if (password.length < 8) { toast('كلمة المرور 8 أحرف على الأقل', true); return; }
+    if (password !== password2) { toast('كلمتا المرور غير متطابقتين', true); return; }
+    const r = await D('signup', { name, username, password });
+    localStorage.setItem('dtok', r.token); authMode = 'login'; await boot();
+    toast('أهلا بيك ' + name + '. حسابك جاهز، تقدر تعمل قالبك من صفحة القالب');
+  });
   if (a === 'login') return guard(async () => {
     const form = (el && el.closest && el.closest('form.dk-login')) || (el && el.closest && el.closest('.dk-login')) || root.querySelector('form.dk-login');
     if (!form) return;
@@ -361,7 +381,7 @@ const TYPE = { open: 'فترة مفتوحة', talk: 'برنامج حواري', b
 const LANG = { fusha: 'فصحى', simple: 'فصحى مبسطة', egy: 'مصرية' };
 function renderTpl() {
   if (!tv.classList.contains('on')) return;
-  if (!S.me) { tv.innerHTML = loginHtml('قوالب البرامج والمحطات محفوظة للفريق. سجّل الدخول.', 'tpl_'); tv.onclick = e => { const b = e.target.closest('[data-a="login"]'); if (b) { e.preventDefault(); act('login', b); } }; return; }
+  if (!S.me) { tv.innerHTML = (authMode === 'signup' ? signupHtml('اعمل حسابك بنفسك عشان تحفظ قوالبك.', 'tpl_') : loginHtml('قوالب البرامج والمحطات محفوظة للفريق. سجّل الدخول.', 'tpl_')); tv.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; e.preventDefault(); act(b.dataset.a, b); }; return; }
   const L = S.boot.tpls; if (!tid && S.boot.tplSel) tid = S.boot.tplSel; let t = L.find(x => x.id === tid) || L[0]; if (t) tid = t.id;
   const ed = can('templates'), ap = can('approve'); const dis = ed ? '' : 'disabled';
   const ex = (t && t.extra) || {};
