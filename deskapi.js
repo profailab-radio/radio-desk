@@ -109,6 +109,7 @@ const CELEB_EXEMPT = /الممثل الدائم|الممثل التجاري|ال
 export function newsOk(c) {
   const t = String((c && c.title) || '') + ' ' + String((c && c.summary) || '');
   if (!t.trim()) return false;
+  if (!/[\u0600-\u06FF]/.test(String((c && c.title) || ''))) return false; // نشرة عربية: البطاقة لازم يكون عنوانها عربي
   if (DROP_LIFE.test(t)) return false;
   if (DROP_CELEB.test(t) && !CELEB_EXEMPT.test(t)) return false;
   return true;
