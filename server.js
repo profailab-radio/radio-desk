@@ -37,9 +37,23 @@ async function readFeed(f) {
 }
 
 const MODELS = (process.env.GEMINI_MODEL ? [process.env.GEMINI_MODEL] : []).concat(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']);
+async function kvGet(k) {
+  const U = process.env.KV_REST_API_URL, T = process.env.KV_REST_API_TOKEN;
+  if (!U || !T) return null;
+  try { const r = await fetch(U, { method: 'POST', headers: { authorization: 'Bearer ' + T, 'content-type': 'application/json' }, body: JSON.stringify(['GET', k]), signal: AbortSignal.timeout(4000) }); const j = await r.json(); return j.result; } catch { return null; }
+}
+async function keyPool() {
+  let stored = [];
+  try { stored = JSON.parse(await kvGet('keys')) || []; } catch { stored = []; }
+  const list = [{ id: 'env', label: 'مفتاح جوجل الأساسي', value: KEY }].concat(stored.filter(k => k.on && k.provider === 'gemini').map(k => ({ id: k.id, label: k.label, value: k.value })));
+  const dead = (globalThis.__DEAD ||= new Map());
+  return list.filter(k => k.value && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000));
+}
 async function gemini(prompt, temperature = 0.8, json = false, audio = null) {
-  if (!KEY) throw new Error('NO_KEY');
+  const POOL = await keyPool();
+  if (!POOL.length) throw new Error('NO_KEY');
   let lastErr = 'LLM error'; const T0 = Date.now();
+  for (const kk of POOL) {
   for (const model of MODELS) {
     for (const think of [true, false]) {
       const generationConfig = { temperature };
@@ -47,17 +61,20 @@ async function gemini(prompt, temperature = 0.8, json = false, audio = null) {
       if (think) generationConfig.thinkingConfig = { thinkingBudget: 0 };
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': KEY },
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': kk.value },
         body: JSON.stringify({ contents: [{ parts: (audio ? [{ inline_data: { mime_type: audio.mime, data: audio.data } }] : []).concat([{ text: prompt }]) }], generationConfig }),
         signal: AbortSignal.timeout(audio ? 50000 : 18000),
       }).catch(e => ({ ok: false, status: 0, json: async () => ({ error: { message: e.message } }) }));
       const j = await r.json();
-      if (r.ok) return j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || '';
+      if (r.ok) { if (kk.id !== 'env') { fetch(process.env.KV_REST_API_URL, { method: 'POST', headers: { authorization: 'Bearer ' + process.env.KV_REST_API_TOKEN, 'content-type': 'application/json' }, body: JSON.stringify(['SET', 'keylast', kk.label]) }).catch(() => {}); } return j.candidates?.[0]?.content?.parts?.map(p => p.text).join('') || ''; }
+      if (r.status === 429 || r.status === 403 || r.status === 401) { (globalThis.__DEAD ||= new Map()).set(kk.id, Date.now()); break; }
       lastErr = (lastErr === 'LLM error' ? '' : lastErr + ' | ') + model + ': ' + String(j.error?.message || r.status).slice(0, 120);
       if (r.status === 400 && think) continue;
       break;
     }
     if (Date.now() - T0 > (audio ? 40000 : 22000)) break;
+  }
+  if (Date.now() - T0 > (audio ? 40000 : 22000)) break;
   }
   throw new Error(lastErr);
 }
