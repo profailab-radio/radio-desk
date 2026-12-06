@@ -49,11 +49,12 @@ async function keyPool() {
   const dead = (globalThis.__DEAD ||= new Map());
   return list.filter(k => k.value && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000));
 }
+const isORKey = v => /^sk-or-/.test(String(v || ''));
 async function openaiPool() {
   let stored = [];
   try { stored = JSON.parse(await kvGet('keys')) || []; } catch { stored = []; }
   const dead = (globalThis.__DEAD ||= new Map());
-  return stored.filter(k => k.on && k.provider === 'openai' && k.value && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000))
+  return stored.filter(k => k.on && k.provider === 'openai' && k.value && !isORKey(k.value) && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000))
     .map(k => ({ id: k.id, label: k.label, value: k.value }));
 }
 const OAMODEL = process.env.OPENAI_MODEL || 'gpt-4o-mini';
@@ -80,7 +81,7 @@ async function openrouterPool() {
   let stored = [];
   try { stored = JSON.parse(await kvGet('keys')) || []; } catch { stored = []; }
   const dead = (globalThis.__DEAD ||= new Map());
-  return stored.filter(k => k.on && k.provider === 'openrouter' && k.value && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000))
+  return stored.filter(k => k.on && k.value && (k.provider === 'openrouter' || isORKey(k.value)) && !(dead.get(k.id) && Date.now() - dead.get(k.id) < 600000))
     .map(k => ({ id: k.id, label: k.label, value: k.value, model: String(k.model || ORMODEL).trim() || ORMODEL }));
 }
 const orWeak = m => /:free|lite|mini|small|nano/i.test(String(m || ''));
