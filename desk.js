@@ -359,7 +359,18 @@ function acctHtml() {
   const B = S.boot; let h = `<div class="panel"><h2 class="h">${can('users') ? 'لوحة التحكم' : 'حسابي'}</h2><div class="dk-g"><div><label class="l">كلمة المرور الحالية</label><input id="pw_o" type="password" style="direction:ltr"></div><div><label class="l">الجديدة (8 أحرف أو أكثر)</label><input id="pw_n" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="chpw">تغيير كلمة المرور</button></div></div>`;
   if (can('invite') && !can('users')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">إضافة زميل</h2><p class="sub">تقدر تضيف زميل بنفسك بدور محرر. ترقية أي حد لأدمن بيد مدير النظام.</p><div class="dk-g"><div><label class="l">الاسم الظاهر</label><input id="iv_n"></div><div><label class="l">اسم المستخدم (إنجليزي)</label><input id="iv_u" style="direction:ltr"></div><div><label class="l">كلمة مرور مؤقتة (8+)</label><input id="iv_p" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="uinvite">إضافة الزميل</button></div></div>`;
   if (can('sources')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">محافظة النشرة المحلية</h2><p class="sub">أخبار المحافظة دي بتيجي في آخر النشرة. الافتراضي الوادي الجديد.</p><div class="dk-g"><div><label class="l">المحافظة</label><input id="govf" data-c="govf" value="${esc(B.gov || '')}"></div></div></div>`;
-  if (can('sources')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">مصادر الأخبار</h2><p class="sub">فعّل أو عطّل المصادر التي تُجلب منها البطاقات.</p><div class="dk-g">${B.feeds.map(n => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-c="src" data-n="${esc(n)}" ${B.sources.includes(n) ? 'checked' : ''} style="width:18px;height:18px">${esc(n)}</label>`).join('')}</div></div>`;
+  if (can('sources')) {
+    const TA = B.typeLabels || { national: 'قومي', world: 'عالمي', gov: 'محافظات', weather: 'طقس', sports: 'رياضة' };
+    const fl = B.feedList || [];
+    h += `<div class="panel" style="margin-top:12px"><h2 class="h">مصادر الأخبار</h2><p class="sub">ضيف مصادرك بنفسك: الاسم ورابط الـ RSS والنوع. بنجرب الجلب مرة ونعرض أول العناوين قبل الحفظ، والمصدر المفعّل بيدخل الجلب العادي على طول.</p>
+    <div style="overflow:auto"><table class="dk-t"><tr><th>المصدر</th><th>الرابط</th><th>النوع</th><th class="c">مفعّل</th><th></th></tr>
+    ${fl.map(f => `<tr><td>${esc(f.name)}</td><td dir="ltr" style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:#8ab4f8">${esc(String(f.url).replace(/^https?:\/\//, ''))}</a></td><td>${esc(TA[f.type] || 'عالمي')}</td><td class="c"><input type="checkbox" data-c="srcon" data-id="${esc(f.id)}" ${f.on ? 'checked' : ''}></td><td><button class="btn g s" data-a="srcdel" data-id="${esc(f.id)}">حذف</button></td></tr>`).join('') || '<tr><td colspan="5">لا توجد مصادر</td></tr>'}</table></div>
+    <h3 style="margin:16px 0 4px">إضافة مصدر</h3>
+    <div class="dk-g"><div><label class="l">اسم المصدر</label><input id="sf_n" placeholder="مثلا: بوابة الشروق"></div><div><label class="l">رابط RSS / Atom</label><input id="sf_u" dir="ltr" placeholder="https://example.com/rss"></div><div><label class="l">النوع (اختياري)</label><select id="sf_t">${Object.entries(TA).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn g s" data-a="srctest">${S.busyMsg === 'srctest' ? 'بجرب الجلب...' : 'اختبر الجلب'}</button><button class="btn" data-a="srcadd">${S.busyMsg === 'srcadd' ? 'بضيف...' : 'أضف المصدر'}</button></div>
+    ${S.srcTest && S.srcTest.length ? `<div style="margin-top:10px;padding:10px 12px;background:#141414;border:1px solid #2a2a2a;border-radius:8px"><b>أول العناوين من الرابط:</b><ul style="margin:8px 0 0;padding-inline-start:20px">${S.srcTest.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
+    </div>`;
+  }
   if (can('users')) {
     h += `<div class="panel" style="margin-top:12px"><h2 class="h">مفاتيح الـ API</h2><p class="sub">المفاتيح بتتخزن على السيرفر ومش بتظهر كاملة تاني. التوليد بيجرب المفاتيح بالترتيب، ولو مفتاح خلص كريديت أو رجع 429 بينتقل للي بعده ويعلّمه مؤقتا. ${B.keyLast ? 'آخر مفتاح خدم التوليد: ' + esc(B.keyLast) : ''}</p><div style="overflow:auto"><table class="dk-t"><tr><th>الاسم</th><th>النوع</th><th>المفتاح</th><th class="c">مفعّل</th><th></th></tr>${(B.keys || []).map(k => `<tr><td>${esc(k.label)}</td><td>${k.provider === 'openai' ? 'OpenAI' : 'Gemini'}</td><td dir="ltr">${esc(k.mask)}</td><td class="c"><input type="checkbox" data-c="keyon" data-id="${esc(k.id)}" ${k.on ? 'checked' : ''}></td><td><button class="btn g s" data-a="keydel" data-id="${esc(k.id)}">حذف</button></td></tr>`).join('') || '<tr><td colspan="5">لا توجد مفاتيح مضافة</td></tr>'}</table></div><div class="dk-g"><div><label class="l">اسم المفتاح</label><input id="k_l" placeholder="مفتاح جوجل 2"></div><div><label class="l">النوع</label><select id="k_p"><option value="gemini">Gemini</option><option value="openai">OpenAI (بديل، لسه مش متوصل بالتوليد)</option></select></div><div><label class="l">المفتاح</label><input id="k_v" style="direction:ltr;text-align:left" placeholder="AIza..."></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="keyadd">أضف المفتاح</button></div></div>`;
     h += `<div class="panel" style="margin-top:12px"><h2 class="h">اعتماد الخبر بواسطة من عدّله</h2><p class="sub">مدير النظام يقدر يعتمد خبره في كل الأحوال. الاختيار ده بيسمح لباقي الأدوار تعتمد الخبر اللي عدّلته.</p><div class="dk-g"><div><label class="l">السماح</label><select data-c="selfapp"><option value="admin" ${B.selfApp !== 'all' ? 'selected' : ''}>مدير النظام فقط (افتراضي)</option><option value="all" ${B.selfApp === 'all' ? 'selected' : ''}>كل الأدوار</option></select></div></div></div>`;
@@ -402,6 +413,30 @@ async function act(a, el) {
   if (a === 'manualadd') { const t = $('mn_t').value.trim(), s = $('mn_s').value.trim(); if (!t || !s) return toast('اكتب العنوان والجهة الناشرة', true); const l = $('mn_l').value.trim(); if (l && !/^https?:\/\//i.test(l)) return toast('الرابط لازم يبدأ بـ http', true); const d = $('mn_d').value; const c = { source: s, region: 'eg', title: t, summary: $('mn_x').value.trim(), link: l, iso: d ? new Date(d).toISOString() : '', manual: true }; S.cards.unshift(c); S.clusters = cluster(S.cards); const cl = S.clusters.find(x => x.members.includes(c)); if (cl) S.sel.add(cl.id); S.manual = false; return render(); }
   if (a === 'make') return makeItems(true);
   if (a === 'bul') return makeBulletin();
+  if (a === 'srctest') return guard(async () => {
+    const u = ($('sf_u').value || '').trim();
+    if (!/^https?:\/\//i.test(u)) return toast('اكتب رابط RSS يبدأ بـ http', true);
+    S.busyMsg = 'srctest'; render();
+    try { const r = await D('src.test', { url: u }); S.srcTest = r.titles; toast('الرابط شغال، دي أول العناوين'); }
+    catch (e) { S.srcTest = null; toast(e.message, true); }
+    S.busyMsg = ''; render();
+  });
+  if (a === 'srcadd') return guard(async () => {
+    const name = ($('sf_n').value || '').trim(), url = ($('sf_u').value || '').trim(), type = $('sf_t').value;
+    if (!name) return toast('اكتب اسم المصدر', true);
+    if (!/^https?:\/\//i.test(url)) return toast('رابط الـ RSS لازم يبدأ بـ http', true);
+    S.busyMsg = 'srcadd'; render();
+    try {
+      const r = await D('src.add', { name, url, type });
+      S.boot.feedList = r.feeds; S.boot.sources = r.feeds.filter(f => f.on).map(f => f.name);
+      S.srcTest = r.titles; toast('تمت إضافة المصدر ودخل الجلب');
+    } catch (e) { toast(e.message, true); }
+    S.busyMsg = ''; render();
+  });
+  if (a === 'srcdel') return guard(async () => {
+    const r = await D('src.del', { id: el.dataset.id });
+    S.boot.feedList = r.feeds; S.boot.sources = r.feeds.filter(f => f.on).map(f => f.name); toast('تم حذف المصدر'); render();
+  });
   if (a === 'bulappr') return approveBulletin(false);
   if (a === 'bulapprrun') return approveBulletin(true);
   if (a === 'bstdel') return bulDelStory(+el.dataset.d, +el.dataset.j);
@@ -437,6 +472,7 @@ async function chg(c, f) {
   else if (c === 'govf') return guard(async () => { const r = await D('gov.set', { gov: f.value }); S.boot.gov = r.gov; toast('تم حفظ محافظة النشرة'); });
   else if (c === 'pick') { f.checked ? S.sel.add(f.dataset.id) : S.sel.delete(f.dataset.id); }
   else if (c === 'target') { S.target = Math.max(1, +f.value || 5); }
+  else if (c === 'srcon') return guard(async () => { const r = await D('src.toggle', { id: f.dataset.id, on: f.checked }); S.boot.feedList = r.feeds; S.boot.sources = r.feeds.filter(x => x.on).map(x => x.name); toast(f.checked ? 'تم تفعيل المصدر' : 'تم تعطيل المصدر'); render(); });
   else if (c === 'src') { const n = [...root.querySelectorAll('[data-c="src"]')].filter(x => x.checked).map(x => x.dataset.n); return guard(async () => { const r = await D('sources.set', { sources: n }); S.boot.sources = r.sources; toast('تم حفظ المصادر'); }); }
   else if (c === 'urole') return guard(async () => { await D('users.update', { username: f.dataset.u, role: f.value }); toast('تم تغيير الدور'); });
   else if (c === 'udis') return guard(async () => { await D('users.update', { username: f.dataset.u, disabled: f.checked }); toast('تم'); });
