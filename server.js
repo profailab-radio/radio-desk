@@ -88,7 +88,7 @@ const orWeak = m => /:free|lite|mini|small|nano/i.test(String(m || ''));
 async function openrouterCall(prompt, temperature, json, kk) {
   const model = kk.model || ORMODEL;
   const go = (withJson, mt) => {
-    const body = { model, messages: [{ role: 'user', content: prompt }], temperature, max_tokens: mt || +(process.env.OPENROUTER_MAX_TOKENS || 1500) };
+    const body = { model, messages: [{ role: 'user', content: prompt }], temperature, max_tokens: mt || +(process.env.OPENROUTER_MAX_TOKENS || 1200) };
     if (json && withJson) body.response_format = { type: 'json_object' };
     return fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
