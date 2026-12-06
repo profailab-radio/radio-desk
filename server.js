@@ -328,8 +328,11 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           const BANNED = /تتجه|بهدف|يراهن|يسلط الضوء|يعكس|يجسد|يشهد|تتسع|يسعى|مستقبل|تداعيات|مخاطر/;
           const soft = exp.filter(e => e.text && !latin(e.text) && BANNED.test(e.text));
           if (soft.length) { const re2 = await Promise.all(soft.map(e => expandOne(all, hs.find(h => h.n === e.n), true))); const m2 = new Map(re2.map(a => [a.n, a.text])); exp = exp.map(e => { const nv = m2.get(e.n); return (nv && !latin(nv) && !BANNED.test(nv)) ? { n: e.n, text: nv } : e; }); }
+          const soft2 = exp.filter(e => e.text && !latin(e.text) && BANNED.test(e.text));
+          if (soft2.length) { const re3 = await Promise.all(soft2.map(e => expandOne(all, hs.find(h => h.n === e.n), true))); const m3 = new Map(re3.map(a => [a.n, a.text])); exp = exp.map(e => { const nv = m3.get(e.n); return (nv && !latin(nv) && !BANNED.test(nv)) ? { n: e.n, text: nv } : e; }); }
           if (miss.length) { const again = await Promise.all(miss.map(e => expandOne(all, hs.find(h => h.n === e.n)))); const am = new Map(again.map(a => [a.n, a.text])); exp = exp.map(e => bad(e) ? { n: e.n, text: (am.get(e.n) && !latin(am.get(e.n))) ? am.get(e.n) : fb(all, e.n) } : e); }
-          return send(res, 200, { stage: 'expand', blocks: exp.map(e => ({ n: e.n, text: e.text })), model: globalThis.__LASTMODEL || '' });
+          const issues = exp.filter(e => e.text && BANNED.test(e.text)).map(e => e.n);
+          return send(res, 200, { stage: 'expand', blocks: exp.map(e => ({ n: e.n, text: e.text })), model: globalThis.__LASTMODEL || '', issues });
         }
         const wCards = all.filter(c => isW(c) && !isS(c));
         const sCards = all.filter(c => isS(c));
@@ -342,11 +345,13 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           const list = d.cards.map(c => `${c.n}) [${c.source}] ${c.title}${c.summary ? ' — ' + c.summary : ''}`).join('\n');
           const pA = 'أنت محرر أخبار في إذاعة مصرية بأسلوب نشرة البرنامج العام. المطلوب: ' + kindTxt + '. اكتب عناوين قسم «عناوين النشرة» بصيغة المضارع.\n\nقواعد:\n١. كل عنوان حدث واحد فقط: فاعل + فعل + مفعول أو تفصيلة. ممنوع جمع موضوعين في عنوان واحد.\n٢. من ست إلى اثنتي عشرة كلمة، سطر واحد، بدون ترقيم وبدون نقطة أو علامات ترقيم في الآخر.\n٣. فعل خبري ملموس: يبحث، يؤكد، يعلن، يوافق، يصدر، يفتتح، يوقّع، يقرر، يصل، يوضح، يشيد، يستعرض، يتفقد. ممنوع: يراهن، يتجه إلى، يهدف إلى، يسلط الضوء على، يعكس، يجسد، يشهد، تتسع، يسعى، يلقي الضوء.\n٤. ممنوع: مستقبل، تداعيات، مخاطر، حصاد، مساعٍ، مشهد، حوار مفتوح، على طريقة.\n٥. سمِّ الجهة أو المسؤول (وزارة الصحة، وزير الري، مجلس الوزراء، رئيس الحكومة) مش «الصحف» أو «التقارير» أو «المراقبون».\n٦. احذف الكلمات الدعائية (اعرف، تفاصيل، بالفيديو، صور، عاجل جدا) ولا تختلق رقما ولا اسما. رتب: الرئاسة والسياسة أولا، ثم الوزارات والاقتصاد، ثم الرياضة، ثم الطقس، ثم محافظة ' + gov + ' في الآخر.\n\nأمثلة مرفوضة ← مقبولة (للصيغة فقط، ولا تنقل منها معلومات أو أرقاما):\n«الصحف البريطانية تسلط الضوء على مستقبل الاتحاد الأوروبي وتداعيات الذكاء الاصطناعي» ← «وزير الخارجية البريطاني يؤكد بقاء بلاده خارج الاتحاد الأوروبي»\n«مصر تتجه إلى توسيع استخدام تقنيات الذكاء الاصطناعي في الطرق» ← «وزارة النقل تعلن تركيب كاميرات ذكية على مئات الكيلومترات من الطرق»\n«إيلون ماسك يراهن على مستقبل تسلا عبر الروبوتات» ← «شركة تسلا تعلن بدء إنتاج الروبوتات الشبيهة بالبشر في مصنعها»\n\nالأخبار المتاحة:\n' + list + '\n\nأعد JSON فقط بهذا الشكل: {"headlines":[{"n":رقم الخبر,"line":"العنوان"}]}';
           let hs = []; let fellBack = false;
-          for (let att = 0; att < 2 && !hs.length; att++) {
+          const norm = t => String(t || '').replace(/[^\u0621-\u064A0-9a-zA-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+          const copied = (line, cards) => { const a = norm(line); if (a.length < 8) return false; return cards.some(c => norm(clean(c.title)) === a); };
+          for (let att = 0; att < 3 && !hs.length; att++) {
             try {
-              const pAa = att === 0 ? pA : (pA + '\n\nمهم: أعد كائن JSON صالح فقط بلا أي كلام قبله أو بعده، وبلا شرح ولا أمثلة، وبالعناوين المصاغة من عندك لا المنسوخة من المصادر.');
+              const pAa = att === 0 ? pA : (pA + '\n\nمهم: أعد كائن JSON صالح فقط بلا أي كلام قبله أو بعده، وبلا شرح ولا أمثلة. اكتب العناوين بصياغتك أنت من عندك، ممنوع نسخ عنوان المصدر حرفيا، وممنوع علامة استفهام أو «ماذا» أو «كيف» في العنوان.');
               const o = JSON.parse((await gemini(pAa, att === 0 ? 0.4 : 0.25, true, null, PREF)).replace(/^```json|```$/g, '').trim());
-              hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: clean(h.line) })).filter(h => h.line && d.cards.some(c => c.n === h.n) && !latin(h.line));
+              hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: clean(h.line) })).filter(h => h.line && d.cards.some(c => c.n === h.n) && !latin(h.line) && !copied(h.line, d.cards));
             } catch { hs = []; }
           }
           if (!hs.length) { hs = d.cards.filter(c => !latin(c.title)).map(c => ({ n: c.n, line: clean(c.title) })); fellBack = true; }
