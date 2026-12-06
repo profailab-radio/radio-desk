@@ -70,9 +70,11 @@ function tabsHtml() {
   T.push(['old', 'نشرة سريعة (بدون مراجعة)']);
   return `<div class="dk-tabs">${T.map(([k, l]) => `<button data-t="${k}" class="${S.tab === k ? 'on' : ''}">${l}</button>`).join('')}<span class="sp"></span>${S.me ? `<span class="dk-who">${esc(S.me.name)} · ${esc(S.me.roleLabel)}</span><button data-a="logout">خروج</button>` : ''}</div>`;
 }
-function loginHtml(why) {
-  return `<div class="panel dk-login"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l">اسم المستخدم</label><input id="lg_u" autocomplete="username" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px">كلمة المرور</label><input id="lg_p" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" data-a="login">دخول</button></div><p class="dk-note">الحساب الأول هو admin، وكلمة مروره عند صاحب المنصة. مدير النظام ينشئ باقي الحسابات.</p></div>`;
+function loginHtml(why, ns) {
+  const u = (ns || '') + 'u', w = (ns || '') + 'p';
+  return `<form class="panel dk-login" autocomplete="on"><h2 class="h">تسجيل الدخول</h2><p class="sub">${why || 'مكتب التحرير للفريق: الأخبار المشتركة، المراجعة والاعتماد.'}</p><label class="l" for="${u}">اسم المستخدم</label><input id="${u}" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" style="direction:ltr;text-align:left"><label class="l" style="margin-top:10px" for="${w}">كلمة المرور</label><input id="${w}" name="password" type="password" autocomplete="current-password" style="direction:ltr;text-align:left"><div class="row" style="margin-top:12px"><button class="btn" data-a="login" type="submit">دخول</button></div><p class="dk-note">الحساب الأول هو admin، وكلمة مروره عند صاحب المنصة. مدير النظام ينشئ باقي الحسابات.</p></form>`;
 }
+
 function render() {
   const paneOld = S.tab === 'old'; old.style.display = paneOld ? '' : 'none';
   if (!S.me) { root.innerHTML = tabsHtml() + (paneOld ? '' : loginHtml()); bindTabs(); renderTpl(); return; }
@@ -87,7 +89,7 @@ function bindTabs() {
 root.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, b, e); });
 root.addEventListener('change', e => { const f = e.target.closest('[data-c]'); if (f) chg(f.dataset.c, f, e); });
 root.addEventListener('input', e => { if (e.target.id === 'cq') { S.f.q = e.target.value; } });
-root.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lg_p') act('login', e.target); });
+document.addEventListener('submit', e => { const f = e.target && e.target.closest && e.target.closest('form.dk-login'); if (!f) return; e.preventDefault(); act('login', f.querySelector('[data-a=login]') || f); }, true);
 
 async function refresh() { try { const r = await D('items.list'); S.items = r.items; } catch (e) { if (e.status !== 401) toast(e.message, true); } }
 async function boot() {
@@ -246,7 +248,14 @@ function acctHtml() {
 // ---------- actions ----------
 async function act(a, el) {
   const id = el && el.dataset.id;
-  if (a === 'login') return guard(async () => { const c = (el && el.closest('.dk-login')) || root; const r = await D('login', { username: c.querySelector('#lg_u').value, password: c.querySelector('#lg_p').value }); localStorage.setItem('dtok', r.token); await boot(); });
+  if (a === 'login') return guard(async () => {
+    const form = (el && el.closest && el.closest('form.dk-login')) || (el && el.closest && el.closest('.dk-login')) || root.querySelector('form.dk-login');
+    if (!form) return;
+    const fu = form.querySelector('[name=username]'), fp = form.querySelector('[name=password]');
+    const username = ((fu && fu.value) || '').trim(), password = (fp && fp.value) || '';
+    if (!username || !password) { toast('اكتب اسم المستخدم وكلمة المرور', true); if (fu && !username) fu.focus(); else if (fp) fp.focus(); return; }
+    const r = await D('login', { username, password }); localStorage.setItem('dtok', r.token); await boot();
+  });
   if (a === 'logout') return guard(async () => { await D('logout', {}); localStorage.removeItem('dtok'); S.me = null; S.items = []; render(); });
   if (a === 'fetch') return doFetch();
   if (a === 'manual') { S.manual = !S.manual; return render(); }
@@ -344,7 +353,7 @@ const TYPE = { open: 'فترة مفتوحة', talk: 'برنامج حواري', b
 const LANG = { fusha: 'فصحى', simple: 'فصحى مبسطة', egy: 'مصرية' };
 function renderTpl() {
   if (!tv.classList.contains('on')) return;
-  if (!S.me) { tv.innerHTML = loginHtml('قوالب البرامج والمحطات محفوظة للفريق. سجّل الدخول.'); tv.onclick = e => { const b = e.target.closest('[data-a="login"]'); if (b) act('login'); }; return; }
+  if (!S.me) { tv.innerHTML = loginHtml('قوالب البرامج والمحطات محفوظة للفريق. سجّل الدخول.', 'tpl_'); tv.onclick = e => { const b = e.target.closest('[data-a="login"]'); if (b) { e.preventDefault(); act('login', b); } }; return; }
   const L = S.boot.tpls; let t = L.find(x => x.id === tid) || L[0]; if (t) tid = t.id;
   const ed = can('templates'), ap = can('approve'); const dis = ed ? '' : 'disabled';
   const ex = (t && t.extra) || {};
