@@ -257,8 +257,11 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         const hh = +(new Date().toLocaleString('en-GB', { timeZone: 'Africa/Cairo', hour: 'numeric', hour12: false }).split(',')[1] || '0');
         const HOUR_AR = ['الثانية عشرة', 'الواحدة', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة', 'الحادية عشرة'];
         const hourWord = HOUR_AR[hh % 12];
-        const openMain = '.. ' + hourWord + ' في إذاعة جمهورية مصر العربية من القاهرة. سيداتي وسادتي نحييكم، وإليكم فترتنا الإخبارية بها نشرة الأخبار. هذه أولًا نشرتنا الإخبارية يقرأها ' + who + '.';
-        const closeMain = 'كانت هذه نشرة الأخبار.';
+        const reader = String(b.reader || '').slice(0, 60).trim() || who;
+        const writer = String(b.writer || '').slice(0, 60).trim() || who;
+        const openMain = '.. ' + hourWord + ' في إذاعة جمهورية مصر العربية من القاهرة. سيداتي وسادتي نحييكم، وإليكم فترتنا الإخبارية بها نشرة الأخبار. هذه أولًا نشرتنا الإخبارية يقرأها ' + reader + '.';
+        const closeFor = t => 'قدمنا لكم ' + t + ' الساعة ' + hourWord + '، قرأها عليكم ' + reader + ' وكتبها ' + writer + '.';
+        const closeMain = closeFor('نشرة أخبار');
         const WK = ['طقس', 'أمطار', 'الأرصاد', 'حرارة', 'رياح', 'شبورة', 'موجة حارة', 'موجة باردة', 'سيول', 'الصقيع'];
         const SK = ['الأهلي', 'الزمالك', 'مباراة', 'الدوري', 'منتخب', 'كرة القدم', 'رياضة', 'لاعب', 'بطولة', 'أولمبياد', 'ميدالية', 'بيراميدز'];
         const isW = c => WK.some(k => (c.title + ' ' + c.summary).includes(k));
@@ -299,7 +302,7 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           hs = hs.map((h, i) => ({ h, i, r: catOf(h, d.cards) })).sort((a, b2) => a.r - b2.r || a.i - b2.i).map(x => x.h);
           const head = (d.key === 'main' ? 'الفترة الإخبارية الأولي' : d.title) + '\n' + dateLine + '\nإعداد ' + who;
           const open = d.key === 'main' ? openMain : ('.. ' + hourWord + ' في إذاعة جمهورية مصر العربية من القاهرة. سيداتي وسادتي نحييكم، وإليكم ' + d.title + '.');
-          const close = d.key === 'main' ? closeMain : ('كانت هذه ' + d.title + '.');
+          const close = d.key === 'main' ? closeMain : closeFor(d.title);
           docs.push({ key: d.key, title: d.title, head, open, close, dateLine, headlines: hs.map(h => ({ n: h.n, line: h.line, cat: catOf(h, d.cards) })) });
         }
         return send(res, 200, { stage: 'headlines', kind, dateLine, docs, gov, weatherCards: wCards.length, sportsCards: sCards.length });
