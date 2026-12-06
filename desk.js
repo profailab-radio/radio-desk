@@ -180,6 +180,7 @@ function bulHtml() {
   return `<div class="panel" style="margin-top:12px"><h2 class="h">النشرة المولدة</h2>
   ${b.msg ? `<p class="dk-note">${esc(b.msg)}</p><div style="height:6px;background:#2a2a2a;border-radius:3px;overflow:hidden;margin-bottom:10px"><div style="height:100%;width:${b.total ? Math.round(b.done * 100 / b.total) : 5}%;background:#f0a500;transition:width .3s"></div></div>` : ''}
   ${b.err ? `<div class="dk-warn">تعذر توليد النشرة: ${esc(b.err)}</div>` : ''}${b.warn ? `<div class="dk-warn">${esc(b.warn)}</div>` : ''}
+  ${b.plog && b.plog.length ? `<p class="dk-note" dir="ltr" style="text-align:left">سجل المزودين: ${esc(b.plog.join(' | '))}</p>` : ''}
   ${body}
   ${busy ? `<p class="dk-note">لسه بيتم كتابة ${pending} خبر…</p>` : ''}
   <div class="row" style="margin-top:10px">${!b.err && b.total > 0 && !busy ? `<button class="btn" data-a="bulappr">${S.busyMsg === 'bulappr' ? 'جاري الاعتماد...' : 'اعتماد النشرة'}</button>${can('rundown') ? '<button class="btn g s" data-a="bulapprrun">اعتماد وإضافة للرن شيت</button>' : ''}` : ''}<button class="btn g s" data-a="bul">${b.err ? 'أعد المحاولة' : 'توليد من جديد (هيستبدل النص)'}</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
@@ -229,7 +230,7 @@ async function makeBulletin() {
     const a = await twice(Object.assign({ stage: 'headlines' }, base));
     const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, open: d.open, close: d.close, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, cat: h.cat || 0, text: '' })) }));
     if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
-    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: (autoEg ? 'اتضاف ' + autoEg + ' خبر مصري تلقائيا لأن النشرة كانت من غير أخبار مصر. ' : '') + (a.warn || ''), bodiesN: a.bodies || 0, cardsN: a.cards || cards.length, done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
+    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: (autoEg ? 'اتضاف ' + autoEg + ' خبر مصري تلقائيا لأن النشرة كانت من غير أخبار مصر. ' : '') + (a.warn || ''), bodiesN: a.bodies || 0, cardsN: a.cards || cards.length, plog: a.plog || [], done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
     render();
     for (const d of docs) {
       for (let i = 0; i < d.items.length; i += 4) {
@@ -239,6 +240,7 @@ async function makeBulletin() {
         let r = null;
         try { r = await twice(Object.assign({ stage: 'expand', headlines: batch.map(x => ({ n: x.n, line: x.line })) }, base)); } catch (e) { r = null; }
         if (r && r.model) S.bul.model = r.model;
+        if (r && r.plog && r.plog.length) S.bul.plog = r.plog;
         if (r && r.issues && r.issues.length) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + r.issues.length + ' فقرة لسه فيها صياغة تحليلية (تتجه/بهدف/مستقبل…)، راجعها وعدّلها قبل الاعتماد.';
         const got = new Map(((r && r.blocks) || []).map(x => [x.n, x.text]));
         const gotThin = new Set(((r && r.blocks) || []).filter(x => x.thin).map(x => x.n));
