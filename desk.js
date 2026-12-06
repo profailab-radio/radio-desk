@@ -1,6 +1,6 @@
 /* مكتب التحرير: بطاقات الأخبار، المراجعة والاعتماد، شاشة المذيع، القوالب، الإدارة */
 (() => {
-const S = { me: null, boot: null, items: [], cards: [], clusters: [], sel: new Set(), tab: 'cards', lang: 'fusha', target: 5, f: { q: '', region: 'all', period: '0' }, open: {}, users: [], fetched: '', manual: false, busyMsg: '' };
+const S = { me: null, boot: null, items: [], cards: [], clusters: [], sel: new Set(), tab: 'cards', lang: 'fusha', target: 5, f: { q: '', region: 'all', period: '0' }, open: {}, users: [], fetched: '', manual: false, busyMsg: '', btype: 'general', bweather: 'inline', bsports: 'inline', bul: null };
 const css = document.createElement('style'); css.textContent = `
 .dk-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .dk-tabs button{all:unset;cursor:pointer;padding:9px 14px;border-radius:9px;background:var(--g1);border:1px solid var(--ln);color:var(--mu);font-weight:600;font-size:14px}
@@ -143,8 +143,48 @@ function cardsHtml() {
     <div class="dk-src">${c.members.map(x => `<div>${x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.source)}</a>` : esc(x.source) + ' (بلا رابط)'} · نُشر: ${esc(cairo(x.iso))} · آخر تحديث: غير متاح من المصدر</div>`).join('')}</div>
     ${m.summary ? `<div class="sub" style="margin:4px 0">${esc(m.summary)}</div>` : ''}${c.conf ? `<div class="dk-warn">اختلاف محتمل في الأرقام بين التغطيات، راجع قبل الاعتماد. ${esc(c.conf)}</div>` : ''}</div></label></div>`;
   });
-  if (S.sel.size) h += `<div class="dk-bar"><b>${S.sel.size} محدد</b><button class="btn" data-a="make">${S.busyMsg === 'make' ? 'جاري الصياغة...' : 'إنشاء أخبار مسودة'}</button><button class="btn g s" data-a="makeplain">إنشاء بنص المصدر بدون صياغة آلية</button><button class="btn g s" data-a="clear">مسح التحديد</button></div>`;
+  if (S.sel.size) {
+    const OPT = (k, arr) => arr.map(([v, l]) => `<option value="${v}" ${S[k] === v ? 'selected' : ''}>${l}</option>`).join('');
+    h += `<div class="dk-card" style="margin-top:12px"><b>توليد نشرة كاملة</b><p class="sub">تُبنى على الأخبار المحددة بأسلوب الفترة الإخبارية: قائمة عناوين أولا، ثم تفصيل كل خبر تحت #، وأخبار محافظة ${esc((B.gov || ''))} في الآخر.</p>
+    <div class="dk-g"><div><label class="l">نوع النشرة</label><select data-c="btype">${OPT('btype', [['general', 'عامة (تشمل المحافظات)'], ['local', 'محلية (المحافظة)'], ['national', 'قومية'], ['world', 'عالمية'], ['governorates', 'محافظات']])}</select></div>
+    <div><label class="l">أخبار الطقس</label><select data-c="bweather">${OPT('bweather', [['inline', 'جوّه النشرة'], ['separate', 'نشرة طقس منفصلة'], ['none', 'بدون']])}</select></div>
+    <div><label class="l">أخبار الرياضة</label><select data-c="bsports">${OPT('bsports', [['inline', 'جوّه النشرة'], ['separate', 'نشرة رياضة منفصلة'], ['none', 'بدون']])}</select></div></div>
+    <div class="row" style="margin-top:10px"><button class="btn" data-a="bul">${S.busyMsg === 'bul' ? 'جاري التوليد...' : 'توليد النشرة'}</button><button class="btn g s" data-a="make">إنشاء أخبار مسودة (خبر خبر)</button><button class="btn g s" data-a="makeplain">إنشاء بنص المصدر</button><button class="btn g s" data-a="clear">مسح التحديد</button></div>
+    <p class="dk-note">الطقس والرياضة بيتولّدوا من الأخبار المتاحة عنهم في المصادر. لو مفيش خبر طقس أو رياضة في المحدد، القسم مش بيتكتب ومش بيتخترع.</p></div>`;
+  }
+  if (S.bul) h += bulHtml();
   return h;
+}
+function bulHtml() {
+  const b = S.bul;
+  return `<div class="panel" style="margin-top:12px"><h2 class="h">النشرة المولدة</h2><p class="sub">${esc(b.head.split('\n').slice(0, 1)[0])} · ${esc(b.dateLine)} · ${b.cards.length} خبرا${(b.extra || []).length ? ' · ' + b.extra.length + ' مادة منفصلة' : ''}</p>
+  <div class="dk-card" style="white-space:pre-wrap;line-height:2;font-size:15px">${esc(b.text)}</div>
+  ${(b.extra || []).map(x => `<h3 style="margin:16px 0 6px">${esc(x.title)}</h3><div class="dk-card" style="white-space:pre-wrap;line-height:2;font-size:15px">${esc(x.text)}</div>`).join('')}
+  ${b.warn && b.warn.length ? `<p class="dk-note">${esc(b.warn.join(' · '))}</p>` : ''}
+  <div class="row" style="margin-top:10px"><button class="btn" data-a="bulsend">${S.busyMsg === 'bul' ? 'جاري الإرسال...' : 'أرسل للمراجعة'}</button><button class="btn g s" data-a="bul">توليد من جديد</button><button class="btn g s" data-a="buldrop">إلغاء</button></div>
+  <p class="dk-note">ما بيتنشرش حاجة قبل اعتماد المراجع، زي أي خبر.</p></div>`;
+}
+async function makeBulletin() {
+  const cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return;
+  if (cl.length > 14) { toast('الحد 14 خبرا في النشرة الواحدة', true); return; }
+  S.busyMsg = 'bul'; render();
+  try {
+    const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') }));
+    const r = await post('news', { mode: 'bulletin', cards, name: (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports });
+    S.bul = { text: r.text, head: r.head, dateLine: r.dateLine, extra: r.extra || [], cards, warn: r.warn || [] };
+  } catch (e) { toast(e.message, true); }
+  S.busyMsg = ''; render();
+}
+async function sendBulletin() {
+  const b = S.bul; if (!b) return;
+  S.busyMsg = 'bul'; render();
+  try {
+    const srcs = b.cards.map(c => ({ source: c.source, title: c.title, iso: '', manual: false }));
+    const docs = [{ title: 'نشرة أخبار — ' + b.dateLine, text: b.text }].concat((b.extra || []).map(x => ({ title: x.title + ' — ' + b.dateLine, text: x.text })));
+    for (const d of docs) await D('item.save', { f: { title: d.title, text: d.text, attr: sugAttr('press', srcs), kind: 'press', verify: 'unverified', sensitive: false, headline: false, sources: srcs, warn: b.warn || [] } });
+    S.bul = null; S.sel.clear(); await refresh(); S.tab = 'items'; toast('تم إنشاء ' + docs.length + ' مسودة للمراجعة');
+  } catch (e) { toast(e.message, true); }
+  S.busyMsg = ''; render();
 }
 async function doFetch() {
   S.busyMsg = 'fetch'; render();
@@ -242,6 +282,7 @@ function presText() {
 function acctHtml() {
   const B = S.boot; let h = `<div class="panel"><h2 class="h">${can('users') ? 'لوحة التحكم' : 'حسابي'}</h2><div class="dk-g"><div><label class="l">كلمة المرور الحالية</label><input id="pw_o" type="password" style="direction:ltr"></div><div><label class="l">الجديدة (8 أحرف أو أكثر)</label><input id="pw_n" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="chpw">تغيير كلمة المرور</button></div></div>`;
   if (can('invite') && !can('users')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">إضافة زميل</h2><p class="sub">تقدر تضيف زميل بنفسك بدور محرر. ترقية أي حد لأدمن بيد مدير النظام.</p><div class="dk-g"><div><label class="l">الاسم الظاهر</label><input id="iv_n"></div><div><label class="l">اسم المستخدم (إنجليزي)</label><input id="iv_u" style="direction:ltr"></div><div><label class="l">كلمة مرور مؤقتة (8+)</label><input id="iv_p" type="password" style="direction:ltr"></div></div><div class="row" style="margin-top:10px"><button class="btn s" data-a="uinvite">إضافة الزميل</button></div></div>`;
+  if (can('sources')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">محافظة النشرة المحلية</h2><p class="sub">أخبار المحافظة دي بتيجي في آخر النشرة. الافتراضي الوادي الجديد.</p><div class="dk-g"><div><label class="l">المحافظة</label><input id="govf" data-c="govf" value="${esc(B.gov || '')}"></div></div></div>`;
   if (can('sources')) h += `<div class="panel" style="margin-top:12px"><h2 class="h">مصادر الأخبار</h2><p class="sub">فعّل أو عطّل المصادر التي تُجلب منها البطاقات.</p><div class="dk-g">${B.feeds.map(n => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-c="src" data-n="${esc(n)}" ${B.sources.includes(n) ? 'checked' : ''} style="width:18px;height:18px">${esc(n)}</label>`).join('')}</div></div>`;
   if (can('users')) {
     h += `<div class="panel" style="margin-top:12px"><h2 class="h">المستخدمون</h2><table class="dk-t"><tr><th>الاسم</th><th>المستخدم</th><th>الدور</th><th class="c">معطّل</th><th></th></tr>${S.users.map(u => `<tr><td>${esc(u.name)}</td><td dir="ltr">${esc(u.username)}</td><td><select data-c="urole" data-u="${esc(u.username)}">${Object.entries(B.roles).map(([k, v]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td class="c"><input type="checkbox" data-c="udis" data-u="${esc(u.username)}" ${u.disabled ? 'checked' : ''}></td><td><button class="btn g s" data-a="upw" data-u="${esc(u.username)}">كلمة مرور جديدة</button></td></tr>`).join('')}</table>
@@ -282,6 +323,9 @@ async function act(a, el) {
   if (a === 'manual') { S.manual = !S.manual; return render(); }
   if (a === 'manualadd') { const t = $('mn_t').value.trim(), s = $('mn_s').value.trim(); if (!t || !s) return toast('اكتب العنوان والجهة الناشرة', true); const l = $('mn_l').value.trim(); if (l && !/^https?:\/\//i.test(l)) return toast('الرابط لازم يبدأ بـ http', true); const d = $('mn_d').value; const c = { source: s, region: 'eg', title: t, summary: $('mn_x').value.trim(), link: l, iso: d ? new Date(d).toISOString() : '', manual: true }; S.cards.unshift(c); S.clusters = cluster(S.cards); const cl = S.clusters.find(x => x.members.includes(c)); if (cl) S.sel.add(cl.id); S.manual = false; return render(); }
   if (a === 'make') return makeItems(true);
+  if (a === 'bul') return makeBulletin();
+  if (a === 'bulsend') return sendBulletin();
+  if (a === 'buldrop') { S.bul = null; return render(); }
   if (a === 'makeplain') return makeItems(false);
   if (a === 'clear') { S.sel.clear(); return render(); }
   if (a === 'reload') { await refresh(); return render(); }
@@ -304,6 +348,8 @@ async function act(a, el) {
 async function chg(c, f) {
   if (f.dataset.f && c === undefined) return;
   if (c === 'region') S.f.region = f.value; else if (c === 'period') S.f.period = f.value; else if (c === 'lang') S.lang = f.value;
+  else if (c === 'btype') S.btype = f.value; else if (c === 'bweather') S.bweather = f.value; else if (c === 'bsports') S.bsports = f.value;
+  else if (c === 'govf') return guard(async () => { const r = await D('gov.set', { gov: f.value }); S.boot.gov = r.gov; toast('تم حفظ محافظة النشرة'); });
   else if (c === 'pick') { f.checked ? S.sel.add(f.dataset.id) : S.sel.delete(f.dataset.id); }
   else if (c === 'target') { S.target = Math.max(1, +f.value || 5); }
   else if (c === 'src') { const n = [...root.querySelectorAll('[data-c="src"]')].filter(x => x.checked).map(x => x.dataset.n); return guard(async () => { const r = await D('sources.set', { sources: n }); S.boot.sources = r.sources; toast('تم حفظ المصادر'); }); }
