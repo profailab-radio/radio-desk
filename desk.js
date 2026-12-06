@@ -232,22 +232,31 @@ async function makeBulletin() {
     if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
     S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: (autoEg ? 'اتضاف ' + autoEg + ' خبر مصري تلقائيا لأن النشرة كانت من غير أخبار مصر. ' : '') + (a.warn || ''), bodiesN: a.bodies || 0, cardsN: a.cards || cards.length, plog: a.plog || [], done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
     render();
-    for (const d of docs) {
-      for (let i = 0; i < d.items.length; i += 4) {
-        const batch = d.items.slice(i, i + 4);
-        S.bul.msg = 'جاري كتابة الأخبار ' + (S.bul.done + 1) + ' إلى ' + Math.min(S.bul.done + batch.length, S.bul.total) + ' من ' + S.bul.total + '...';
+    const queue = [];
+    for (const d of docs) for (const it of d.items) queue.push(it);
+    const failed = [];
+    const work = async (x) => {
+      let r = null;
+      try { r = await twice(Object.assign({ stage: 'expand', headlines: [{ n: x.n, line: x.line }] }, base)); } catch (e) { r = null; }
+      if (r && r.model) S.bul.model = r.model;
+      if (r && r.plog && r.plog.length) S.bul.plog = r.plog;
+      if (r && r.issues && r.issues.length) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + r.issues.length + ' فقرة لسه فيها صياغة تحليلية (تتجه/بهدف/مستقبل…)، راجعها وعدّلها قبل الاعتماد.';
+      const b = ((r && r.blocks) || [])[0];
+      if (b && b.text) { x.text = b.text; x.thin = !!b.thin; } else { failed.push(x.line || ('خبر ' + (x.n + 1))); }
+      S.bul.done += 1; render();
+    };
+    let qi = 0;
+    const runner = async () => {
+      while (qi < queue.length) {
+        const x = queue[qi++];
+        S.bul.msg = 'جاري كتابة الأخبار ' + Math.min(S.bul.done + 1, S.bul.total) + ' من ' + S.bul.total + '...';
         render();
-        let r = null;
-        try { r = await twice(Object.assign({ stage: 'expand', headlines: batch.map(x => ({ n: x.n, line: x.line })) }, base)); } catch (e) { r = null; }
-        if (r && r.model) S.bul.model = r.model;
-        if (r && r.plog && r.plog.length) S.bul.plog = r.plog;
-        if (r && r.issues && r.issues.length) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + r.issues.length + ' فقرة لسه فيها صياغة تحليلية (تتجه/بهدف/مستقبل…)، راجعها وعدّلها قبل الاعتماد.';
-        const got = new Map(((r && r.blocks) || []).map(x => [x.n, x.text]));
-        const gotThin = new Set(((r && r.blocks) || []).filter(x => x.thin).map(x => x.n));
-        batch.forEach(x => { x.text = got.get(x.n) || ''; x.thin = gotThin.has(x.n); });
-        S.bul.done += batch.length; S.bul.msg = ''; render();
+        await work(x);
       }
-    }
+    };
+    await Promise.all([runner(), runner(), runner()]);
+    S.bul.msg = '';
+    if (failed.length) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'الأخبار دي ما اتكتبتش: ' + failed.join(' / ') + ' — جرّب تاني بعد شوية.';
     const empty = S.bul.docs.reduce((s, d) => s + d.items.filter(x => !x.text).length, 0);
     const thinN = S.bul.docs.reduce((s, d) => s + d.items.filter(x => x.thin).length, 0);
     if (thinN) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + thinN + ' خبر اتكتب أقصر من ٣ جمل ومعلّم «محتاج تفاصيل»، محتاج مراجعة من المحرر.';
