@@ -1,6 +1,6 @@
 /* مكتب التحرير: بطاقات الأخبار، المراجعة والاعتماد، شاشة المذيع، القوالب، الإدارة */
 (() => {
-const S = { me: null, boot: null, items: [], cards: [], clusters: [], sel: new Set(), tab: 'cards', lang: 'fusha', target: 5, f: { q: '', region: 'all', period: '0' }, open: {}, users: [], fetched: '', manual: false, busyMsg: '', btype: 'general', bweather: 'inline', bsports: 'inline', bul: null };
+const S = { me: null, boot: null, items: [], cards: [], clusters: [], sel: new Set(), tab: 'cards', lang: 'fusha', target: 5, f: { q: '', region: 'all', period: '0' }, open: {}, users: [], fetched: '', manual: false, busyMsg: '', breader: '', bwriter: '', btype: 'general', bweather: 'inline', bsports: 'inline', bul: null };
 const css = document.createElement('style'); css.textContent = `
 .dk-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
 .dk-tabs button{all:unset;cursor:pointer;padding:9px 14px;border-radius:9px;background:var(--g1);border:1px solid var(--ln);color:var(--mu);font-weight:600;font-size:14px}
@@ -147,6 +147,8 @@ function cardsHtml() {
     const OPT = (k, arr) => arr.map(([v, l]) => `<option value="${v}" ${S[k] === v ? 'selected' : ''}>${l}</option>`).join('');
     h += `<div class="dk-card" style="margin-top:12px"><b>توليد نشرة كاملة</b><p class="sub">تُبنى على الأخبار المحددة بأسلوب الفترة الإخبارية: قائمة عناوين أولا، ثم تفصيل كل خبر تحت #، وأخبار محافظة ${esc((B.gov || ''))} في الآخر.</p>
     <div class="dk-g"><div><label class="l">نوع النشرة</label><select data-c="btype">${OPT('btype', [['general', 'عامة (تشمل المحافظات)'], ['local', 'محلية (المحافظة)'], ['national', 'قومية'], ['world', 'عالمية'], ['governorates', 'محافظات']])}</select></div>
+    <div><label class="l">المذيع اللي يقرأ النشرة</label><input data-c="breader" value="${esc(S.breader || (S.me && S.me.name) || '')}" placeholder="اسم المذيع"></div>
+    <div><label class="l">معد النشرة (يكتبها)</label><input data-c="bwriter" value="${esc(S.bwriter || (S.me && S.me.name) || '')}" placeholder="اسم المعد"></div>
     <div><label class="l">أخبار الطقس</label><select data-c="bweather">${OPT('bweather', [['inline', 'جوّه النشرة'], ['separate', 'نشرة طقس منفصلة'], ['none', 'بدون']])}</select></div>
     <div><label class="l">أخبار الرياضة</label><select data-c="bsports">${OPT('bsports', [['inline', 'جوّه النشرة'], ['separate', 'نشرة رياضة منفصلة'], ['none', 'بدون']])}</select></div></div>
     <div class="row" style="margin-top:10px"><button class="btn" data-a="bul">${S.busyMsg === 'bul' ? 'جاري التوليد...' : 'توليد النشرة'}</button><button class="btn g s" data-a="make">إنشاء أخبار مسودة (خبر خبر)</button><button class="btn g s" data-a="makeplain">إنشاء بنص المصدر</button><button class="btn g s" data-a="clear">مسح التحديد</button></div>
@@ -186,7 +188,7 @@ async function makeBulletin() {
   if (cl.length > 8) { toast('الحد 8 أخبار في النشرة الواحدة', true); return; }
   S.busyMsg = 'bul'; S.bul = { docs: [], done: 0, total: 0, msg: 'جاري تجهيز العناوين...', err: '' }; render();
   const cards = cl.map((c, i) => ({ ref: i, source: c.members[0].source, title: c.members[0].title, summary: c.members.map(x => x.summary).filter(Boolean).slice(0, 2).join(' ') }));
-  const base = { mode: 'bulletin', cards, name: (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
+  const base = { mode: 'bulletin', cards, name: S.bwriter || (S.me && S.me.name) || '', reader: S.breader || (S.me && S.me.name) || '', writer: S.bwriter || (S.me && S.me.name) || '', gov: S.boot.gov, type: S.btype, weather: S.bweather, sports: S.bsports };
   const once = (p) => post('news', p);
   const twice = async (p) => { try { return await once(p); } catch (e) { return await once(p); } };
   try {
@@ -399,6 +401,7 @@ async function act(a, el) {
 async function chg(c, f) {
   if (f.dataset.f && c === undefined) return;
   if (c === 'region') S.f.region = f.value; else if (c === 'period') S.f.period = f.value; else if (c === 'lang') S.lang = f.value;
+  else if (c === 'breader') S.breader = f.value; else if (c === 'bwriter') S.bwriter = f.value;
   else if (c === 'btype') S.btype = f.value; else if (c === 'bweather') S.bweather = f.value; else if (c === 'bsports') S.bsports = f.value;
   else if (c === 'keyon') return guard(async () => { await D('key.toggle', { id: f.dataset.id, on: f.checked }); toast('تم'); });
   else if (c === 'selfapp') return guard(async () => { const r = await D('selfapp.set', { selfApp: f.value }); S.boot.selfApp = r.selfApp; toast('تم حفظ إعداد الاعتماد'); });
