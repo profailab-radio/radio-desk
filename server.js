@@ -237,7 +237,8 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         const isW = c => WK.some(k => (c.title + ' ' + c.summary).includes(k));
         const isS = c => SK.some(k => (c.title + ' ' + c.summary).includes(k));
         const latin = t => /[A-Za-z]{2,}/.test(String(t || ''));
-        const catOf = (h, cards) => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov) || /محافظة|مركز |الوحدة المحلية/.test(t)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; return 0; };
+        const clean = t => { let x = String(t || '').trim(); for (let i = 0; i < 3; i++) { const y = x.replace(/^(بالفيديو|بالصور|فيديو|صور|اعرف|تفاصيل|عاجل|خاص|حصريا|شاهد)[\s.\u2026,:،\-]*/u, '').trim(); if (y === x) break; x = y; } return x.replace(/\s+/g, ' ').trim(); };
+        const catOf = (h, cards) => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov) || /محافظة|مركز |الوحدة المحلية/.test(t)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; if (/مصر|السيسي|مدبولي|وزير|وزارة|مجلس الوزراء|مجلس النواب|القاهرة|الجيزة|الإسكندرية/.test(t)) return 0; return 1; };
         const fb = (cards, n) => { const c = cards.find(x => x.n === n); return c && c.summary ? c.summary : (c ? c.title : ''); };
         const expandOne = async (cards, h) => {
           const c = cards.find(x => x.n === h.n);
@@ -265,8 +266,8 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           const list = d.cards.map(c => `${c.n}) [${c.source}] ${c.title}${c.summary ? ' — ' + c.summary : ''}`).join('\n');
           const pA = 'أنت محرر أخبار في إذاعة مصرية. المطلوب: ' + kindTxt + '. اقرأ الأخبار المتاحة واكتب قائمة عناوين ' + d.title + ' بأسلوب النموذج التالي تماما: عنوان إذاعي قصير في سطر واحد لكل خبر، بدون ترقيم وبدون نقاط، جملة خبرية واحدة، وبالعربية فقط. لا تنقل عنوان الموقع حرفيا: أعد صياغته بصيغة خبرية واحدة، واحذف الكلمات الدعائية مثل: اعرف، تفاصيل، بالفيديو، صور، عاجل جدا. رتب العناوين: أخبار الرئاسة والسياسة والوطنية أولا، ثم أخبار الوزارات والاقتصاد والعمل، ثم أخبار الرياضة، ثم أخبار الطقس، ثم أخبار محافظة ' + gov + ' المحلية في الآخر مرتبة مركزا بمركز. استخدم فقط المعلومات الموجودة في الأخبار، ولا تختلق اسما ولا رقما، واحذف أي خبر غير صالح للبث.\n\nالنموذج للأسلوب فقط:\n' + STYLE + '\n\nالأخبار المتاحة:\n' + list + '\n\nأعد JSON فقط بهذا الشكل: {"headlines":[{"n":رقم الخبر,"line":"العنوان"}]}';
           let hs = [];
-          try { const o = JSON.parse((await gemini(pA, 0.4, true)).replace(/^```json|```$/g, '').trim()); hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: String(h.line).trim() })).filter(h => d.cards.some(c => c.n === h.n) && !latin(h.line)); } catch { hs = []; }
-          if (!hs.length) hs = d.cards.filter(c => !latin(c.title)).map(c => ({ n: c.n, line: c.title }));
+          try { const o = JSON.parse((await gemini(pA, 0.4, true)).replace(/^```json|```$/g, '').trim()); hs = (o.headlines || []).filter(h => h && h.line).map(h => ({ n: +h.n, line: clean(h.line) })).filter(h => h.line && d.cards.some(c => c.n === h.n) && !latin(h.line)); } catch { hs = []; }
+          if (!hs.length) hs = d.cards.filter(c => !latin(c.title)).map(c => ({ n: c.n, line: clean(c.title) }));
           hs = hs.slice(0, 8);
           hs = hs.map((h, i) => ({ h, i, r: catOf(h, d.cards) })).sort((a, b2) => a.r - b2.r || a.i - b2.i).map(x => x.h);
           const head = (d.key === 'main' ? 'الفترة الإخبارية الأولي' : d.title) + '\n' + dateLine + '\nإعداد ' + who;
