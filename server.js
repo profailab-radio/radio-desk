@@ -310,7 +310,7 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
         const isS = c => SK.some(k => (c.title + ' ' + c.summary).includes(k));
         const latin = t => /[A-Za-z]{2,}/.test(String(t || ''));
         const clean = t => { let x = String(t || '').trim(); for (let i = 0; i < 3; i++) { const y = x.replace(/^(بالفيديو|بالصور|فيديو|صور|اعرف|تفاصيل|عاجل|خاص|حصريا|شاهد)[\s.\u2026,:،\-]*/u, '').trim(); if (y === x) break; x = y; } return x.replace(/\s+/g, ' ').trim(); };
-        const catOf = (h, cards) => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov) || /محافظة|مركز |الوحدة المحلية/.test(t)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; if (/مصر|السيسي|مدبولي|وزير|وزارة|مجلس الوزراء|مجلس النواب|القاهرة|الجيزة|الإسكندرية/.test(t)) return 0; return 1; };
+        const catOf = (h, cards) => { const c = cards.find(x => x.n === h.n); const t = c ? c.title + ' ' + c.summary : ''; if (t.includes(gov)) return 4; if (WK.some(k => t.includes(k))) return 3; if (SK.some(k => t.includes(k))) return 2; if (/مصر|السيسي|مدبولي|وزير|وزارة|مجلس الوزراء|مجلس النواب|القاهرة|الجيزة|الإسكندرية/.test(t)) return 0; return 1; };
         const fb = (cards, n) => { const c = cards.find(x => x.n === n); return c && c.summary ? c.summary : (c ? c.title : ''); };
         const expandOne = async (cards, h, strict) => {
           const c = cards.find(x => x.n === h.n);
@@ -358,7 +358,9 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
           const close = d.key === 'main' ? closeMain : closeFor(d.title);
           docs.push({ key: d.key, title: d.title, head, open, close, dateLine, headlines: hs.map(h => ({ n: h.n, line: h.line, cat: catOf(h, d.cards) })) });
         }
-        return send(res, 200, { stage: 'headlines', kind, dateLine, docs, gov, weatherCards: wCards.length, sportsCards: sCards.length, model: globalThis.__LASTMODEL || '', warn: HEAD_FELL_BACK ? 'العناوين اتكتبت من عناوين المصادر زي ما هي لأن الموديل ما رجعش عناوين صالحة. راجعها أو أعد التوليد.' : '' });
+        const LITE = /lite/i.test(globalThis.__LASTMODEL || '');
+        const WARN_TXT = [HEAD_FELL_BACK ? 'العناوين اتكتبت من عناوين المصادر زي ما هي لأن الموديل ما رجعش عناوين صالحة. راجعها أو أعد التوليد.' : '', LITE ? 'الصياغة بموديل احتياطي أضعف (flash-lite) لأن الموديلات الأقوى ما ردّتش دلوقتي. جرّب إعادة التوليد بعد شوية عشان الصياغة تبقى أقوى.' : ''].filter(Boolean).join(' ');
+        return send(res, 200, { stage: 'headlines', kind, dateLine, docs, gov, weatherCards: wCards.length, sportsCards: sCards.length, model: globalThis.__LASTMODEL || '', warn: WARN_TXT, weak: LITE });
       }
       if (url.pathname === '/api/news' && b.mode === 'compose') {
         const cs = (Array.isArray(b.cards) ? b.cards : []).slice(0, 15).map((c, n) => ({ n: n + 1, ref: c.ref, source: String(c.source || '').slice(0, 80), title: String(c.title || '').slice(0, 300), summary: String(c.summary || '').slice(0, 500) }));
