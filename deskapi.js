@@ -177,7 +177,7 @@ export async function deskApi(req, b, ip) {
       tpls.sort((a, b) => (a.owner === u.username ? 0 : 1) - (b.owner === u.username ? 0 : 1) || (a.created || 0) - (b.created || 0));
       const tplSel = await kv('GET', 'tsel:' + u.username);
       return { user: pub(u, perms), perms, roles: ROLES, acts: ACTS, feeds: FEED_NAMES, feedList: fl, typeLabels: TYPE_AR, sources: fl.filter(f => f.on).map(f => f.name), gov: (await kv('GET', 'gov')) || 'الوادي الجديد', selfApp: (await kv('GET', 'selfapp')) || 'admin',
-        keys: (J(await kv('GET', 'keys')) || []).map(k => ({ id: k.id, provider: k.provider, label: k.label, mask: k.value ? String(k.value).slice(0, 4) + '…' + String(k.value).slice(-4) : '', on: !!k.on })), keyLast: (await kv('GET', 'keylast')) || '', tpls, tplSel: tplSel || '' };
+        keys: (J(await kv('GET', 'keys')) || []).map(k => ({ id: k.id, provider: k.provider, label: k.label, mask: k.value ? String(k.value).slice(0, 4) + '…' + String(k.value).slice(-4) : '', on: !!k.on })), hasOpenAI: (J(await kv('GET', 'keys')) || []).some(k => k.on && k.provider === 'openai' && k.value), keyLast: (await kv('GET', 'keylast')) || '', tpls, tplSel: tplSel || '' };
     }
     case 'logout': { const t = String(req.headers['x-session'] || ''); await kv('DEL', 's:' + t); return { ok: true }; }
     case 'changepw': {
