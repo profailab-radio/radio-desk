@@ -257,13 +257,16 @@ async function makeBulletin() {
     await Promise.all([runner(), runner(), runner()]);
     S.bul.msg = '';
     if (failed.length) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'الأخبار دي ما اتكتبتش: ' + failed.join(' / ') + ' — جرّب تاني بعد شوية.';
-    const empty = S.bul.docs.reduce((s, d) => s + d.items.filter(x => !x.text).length, 0);
+    S.bul.docs.forEach(d => { d.items = d.items.filter(i => i.text); });
+    S.bul.docs = S.bul.docs.filter(d => d.items.length);
+    const left = S.bul.docs.reduce((s, d) => s + d.items.length, 0);
     const thinN = S.bul.docs.reduce((s, d) => s + d.items.filter(x => x.thin).length, 0);
-    if (thinN) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + thinN + ' خبر اتكتب أقصر من ٣ جمل ومعلّم «محتاج تفاصيل»، محتاج مراجعة من المحرر.';
-    if (empty === S.bul.total) S.bul.err = 'الخدمة ما رجعتش أي نص. جرّب تاني بعد شوية.';
-    else if (empty) S.bul.warn = 'فيه ' + empty + ' خبر من غير تفصيل، هيتكتب بنص المصدر.';
+    if (thinN) S.bul.warn = (S.bul.warn ? S.bul.warn + ' ' : '') + 'فيه ' + thinN + ' خبر اتكتب أقصر من ٣ جمل، محتاج مراجعة من المحرر.';
+    S.bul.total = left; S.bul.done = left;
+    if (!left) S.bul.err = 'الخدمة ما رجعتش أي نص. جرّب تاني بعد شوية.';
+    else if (left < 5) S.bul.err = 'الأخبار اللي رجع ليها تفصيل ' + left + ' بس، والنشرة بتحتاج ٥ أخبار على الأقل. الأخبار اللي ما رجعش ليها نص اتشالت خالص. جرّب جلب أخبار تاني أو أضف بطاقات.';
   } catch (e) { S.bul.err = e.message || 'تعذر توليد النشرة'; }
-  S.busyMsg = ''; if (S.bul) { S.bul.msg = ''; (S.bul.docs || []).forEach(x => { x.items.forEach(i => { if (!i.text) i.text = i.line; }); x.text = undefined; }); } render();
+  S.busyMsg = ''; if (S.bul) { S.bul.msg = ''; (S.bul.docs || []).forEach(x => { x.items = x.items.filter(i => i.text); x.text = undefined; }); S.bul.docs = S.bul.docs.filter(x => x.items.length); } render();
 }
 async function sendBulletin() {
   const b = S.bul; if (!b || !b.docs) return;
