@@ -215,10 +215,15 @@ async function approveBulletin(toRun) {
 async function makeBulletin() {
   let cl = S.clusters.filter(c => S.sel.has(c.id)); if (!cl.length) return;
   const EGSRC = ['اليوم السابع', 'المصري اليوم'];
-  let autoEg = 0;
+  const EGBAD = /أبراج|برجك|حظك|فنون|فنان|مشاهير|نجوم|لايف ستايل|موضة|وصفات|طبخ|ديكور|رياضة|كرة القدم|مباراة|تعليق|رأي|مقال|ساخر|طرائف/;
+  const EGOK = /وزار|النيابة|محكم|البرلمان|مجلس النواب|الرئيس|الحكوم|المحافظ|اقتصاد|بنك|الدولار|أسعار|صحة|التعليم|مدرس|أمن|شرطة|جيش|قرار|قانون|إسكان|مياه|كهرباء|صرف|مستشفى|جامعة|نقابة|التموين|الضرائب/;
+  let autoEg = 0, egNone = false;
   if (cl.length <= 6 && !cl.some(c => EGSRC.includes(c.members[0].source))) {
-    const eg = S.clusters.filter(c => !S.sel.has(c.id) && EGSRC.includes(c.members[0].source)).slice(0, 2);
-    if (eg.length) { cl = cl.concat(eg); autoEg = eg.length; }
+    const pool = S.clusters.filter(c => !S.sel.has(c.id) && EGSRC.includes(c.members[0].source));
+    const tx = c => (c.members[0].title || '') + ' ' + (c.members[0].summary || '');
+    const ok = pool.filter(c => !EGBAD.test(tx(c))).sort((a, b) => (EGOK.test(tx(b)) ? 0 : 1) - (EGOK.test(tx(a)) ? 0 : 1));
+    const eg = ok.slice(0, 2);
+    if (eg.length) { cl = cl.concat(eg); autoEg = eg.length; } else egNone = true;
   }
   if (cl.length > 8) { toast('الحد 8 أخبار في النشرة الواحدة', true); return; }
   S.busyMsg = 'bul'; S.bul = { docs: [], done: 0, total: 0, msg: 'جاري تجهيز العناوين...', err: '' }; render();
@@ -230,7 +235,7 @@ async function makeBulletin() {
     const a = await twice(Object.assign({ stage: 'headlines' }, base));
     const docs = (a.docs || []).map(d => ({ title: d.title, head: d.head, open: d.open, close: d.close, items: (d.headlines || []).map(h => ({ n: h.n, line: h.line, cat: h.cat || 0, text: '' })) }));
     if (!docs.length) throw new Error('لا توجد عناوين صالحة في الأخبار المختارة');
-    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: (autoEg ? 'اتضاف ' + autoEg + ' خبر مصري تلقائيا لأن النشرة كانت من غير أخبار مصر. ' : '') + (a.warn || ''), bodiesN: a.bodies || 0, cardsN: a.cards || cards.length, plog: a.plog || [], done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
+    S.bul = { docs, gov: a.gov || (S.boot && S.boot.gov) || '', dateLine: a.dateLine, cards, model: a.model || '', warn: (autoEg ? 'اتضاف ' + autoEg + ' خبر مصري تلقائيا لأن النشرة كانت من غير أخبار مصر. ' : '') + (egNone ? 'مفيش أخبار مصر مناسبة للإضافة التلقائية (اتستبعد الفن والأبراج واللايف ستايل). ' : '') + (a.warn || ''), bodiesN: a.bodies || 0, cardsN: a.cards || cards.length, plog: a.plog || [], done: 0, total: docs.reduce((s, d) => s + d.items.length, 0), msg: '', err: '' };
     render();
     const queue = [];
     for (const d of docs) for (const it of d.items) queue.push(it);
