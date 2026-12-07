@@ -435,7 +435,9 @@ ${b.step === 'refine' ? 'سؤال المتابعة للمذيع كان: ' + (b.q
             gemini(pB2 + pLen + bodyPart, strict ? 0.2 : 0.35, false, null, PREF).catch(() => ''),
             new Promise(r => setTimeout(() => r(''), 40000))
           ]);
-          return { n: h.n, text: String(t || '').replace(/^#+\s*/, '').replace(/[\u064B-\u0652\u0670]/g, '').trim() };
+          let tx = String(t || '').replace(/^#+\s*/, '').replace(/[\u064B-\u0652\u0670]/g, '').trim();
+          if (tx && !/[.؟!]$/.test(tx)) { const m = tx.match(/^[\s\S]*[.؟!]/); if (m && m[0].trim().length > 60) tx = m[0].trim(); }
+          return { n: h.n, text: tx };
         };
         if (b.stage === 'expand') {
           const hs = (Array.isArray(b.headlines) ? b.headlines : []).slice(0, 4).map(h => ({ n: +h.n, line: String(h.line || '').slice(0, 300) })).filter(h => all.some(c => c.n === h.n));
